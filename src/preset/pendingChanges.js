@@ -8,7 +8,7 @@ import { LEFT_NAV_PANEL_SELECTOR, OPENAI_PRESET_EXPORT_SELECTOR, OPENAI_PRESET_U
 import { isPromptManagerReadyForCustomDrag } from './dragCustom.js';
 import { applyPresetPromptGroupExtensionPayloadToMemory, getCurrentPresetPromptGroupExtensionPayload, getPresetPromptGroupRuntimePresetName, getPresetPromptGroupState, normalizePresetPromptGroupState, savePresetPromptGroupSettings } from './groupState.js';
 import { triggerOpenAiPresetUpdateAndWait, waitForOpenAiPresetUpdateRequest } from './saveToggle.js';
-import { LOG_PREFIX, extensionState, settings } from './state.js';
+import { LOG_PREFIX, extensionState } from './state.js';
 import { areStringArraysEqual } from './util.js';
 import { getPresetVuePromptListManagerState } from './vueList.js';
 import { getPresetVuePromptFlatIds, getPresetVuePromptItemsFromModel, sanitizePresetVuePromptListModel } from './vueModel.js';
@@ -482,15 +482,17 @@ function markPresetPromptServiceSettingsSavePending() {
 
 function createPendingPresetPromptServiceSaveEntry() {
     const presetName = getPresetPromptGroupRuntimePresetName();
-    const promptOrder = promptManager?.serviceSettings?.prompt_order ?? oai_settings?.prompt_order;
+    const hasPromptOrder = Array.isArray(promptManager?.serviceSettings?.prompt_order)
+        || Array.isArray(oai_settings?.prompt_order);
 
-    if (!presetName || !promptOrder) {
+    if (!presetName || !hasPromptOrder) {
         return null;
     }
 
+    // 不缓存旧 prompt_order 快照:后续原生操作(例如从下拉框追加/删减条目)会直接修改内存里的
+    // prompt_order,落盘/提交时只应把当前内存状态同步到 oai_settings,避免用过期快照回滚。
     return {
         presetName,
-        promptOrder: structuredClone(promptOrder),
     };
 }
 
@@ -627,20 +629,19 @@ async function commitPendingPresetPromptChangesToRuntime(presetName = oai_settin
 }
 
 function applyPendingPresetPromptServiceSaveToMemory(entry) {
-    if (!entry?.presetName || !entry.promptOrder) {
+    if (!entry?.presetName) {
         return false;
     }
 
-    const promptOrder = structuredClone(entry.promptOrder);
-
     if (oai_settings?.preset_settings_openai === entry.presetName) {
-        oai_settings.prompt_order = promptOrder;
-        if (promptManager) {
+        syncOpenAiPromptManagerStateToSettings();
+        if (promptManager && promptManager.serviceSettings !== oai_settings) {
             promptManager.serviceSettings = oai_settings;
         }
+        return true;
     }
 
-    return true;
+    return false;
 }
 
 function applyPendingPresetPromptGroupSaveToMemory(entry) {

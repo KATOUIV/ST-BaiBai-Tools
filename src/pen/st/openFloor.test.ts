@@ -258,4 +258,69 @@ describe('floor access without rendered messages', () => {
     expect(message.mes).toBe('原文');
     expect(message.swipes).toEqual(['原文']);
   });
+
+  it('does not hang indefinitely when MESSAGE_EDITED or MESSAGE_UPDATED listeners never settle', async () => {
+    vi.useFakeTimers();
+    try {
+      const message = {
+        name: '角色',
+        is_user: false,
+        is_system: false,
+        mes: '原文',
+      };
+      const neverSettlingEmit = vi.fn(() => new Promise<void>(() => {}));
+      installContext({
+        chat: [message],
+        getCurrentChatId: () => 'chat-a',
+        saveChat: vi.fn(async () => undefined),
+        updateMessageBlock: vi.fn(),
+        eventSource: { emit: neverSettlingEmit },
+        eventTypes: {
+          MESSAGE_EDITED: 'edited',
+          MESSAGE_UPDATED: 'updated',
+        },
+      });
+      vi.stubGlobal('document', {
+        querySelector: vi.fn(() => ({
+          querySelector: vi.fn(() => null),
+        })),
+      });
+
+      const pending = applyFloorText(0, '原文', '新正文', 'chat-a');
+      await vi.advanceTimersByTimeAsync(7000);
+      await expect(pending).resolves.toBe('saved');
+      expect(message.mes).toBe('新正文');
+      expect(neverSettlingEmit).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rolls back and rejects when saveChat never settles', async () => {
+    vi.useFakeTimers();
+    try {
+      const message = {
+        name: '角色',
+        is_user: false,
+        is_system: false,
+        mes: '原文',
+        swipes: ['原文'],
+        swipe_id: 0,
+      };
+      installContext({
+        chat: [message],
+        getCurrentChatId: () => 'chat-a',
+        saveChat: vi.fn(() => new Promise<void>(() => {})),
+      });
+
+      const pending = applyFloorText(0, '原文', '新正文', 'chat-a');
+      const assertion = expect(pending).rejects.toThrow('保存聊天超时');
+      await vi.advanceTimersByTimeAsync(16000);
+      await assertion;
+      expect(message.mes).toBe('原文');
+      expect(message.swipes).toEqual(['原文']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

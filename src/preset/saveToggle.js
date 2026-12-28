@@ -93,7 +93,9 @@ function handlePresetPromptSaveClick(event) {
     flushPresetPromptCodeMirrorEditor('optimized save click');
 
     if (!settings.presetToggleOptimizationEnabled || !promptManager || typeof promptManager.getPromptById !== 'function') {
-        scheduleOpenAiPresetSaveAfterPromptEdit();
+        if (settings.presetAutoSaveAfterPromptEditEnabled) {
+            scheduleOpenAiPresetSaveAfterPromptEdit();
+        }
         return;
     }
 
@@ -101,7 +103,9 @@ function handlePresetPromptSaveClick(event) {
     const prompt = promptId ? promptManager.getPromptById(promptId) : null;
 
     if (!prompt || typeof promptManager.updatePromptWithPromptEditForm !== 'function') {
-        scheduleOpenAiPresetSaveAfterPromptEdit();
+        if (settings.presetAutoSaveAfterPromptEditEnabled) {
+            scheduleOpenAiPresetSaveAfterPromptEdit();
+        }
         return;
     }
 

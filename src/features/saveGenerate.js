@@ -3,7 +3,7 @@ import * as scriptModule from '@sillytavern/script';
 import { characters, event_types, eventSource, getCurrentChatId, getRequestHeaders, reloadCurrentChat, this_chid } from '@sillytavern/script';
 import { selected_group } from '@sillytavern/scripts/group-chats';
 import { sendMessageAs } from '@sillytavern/scripts/slash-commands';
-import { BAIBAOKU_SAVE_GENERATE_DISCARD_URL, BAIBAOKU_SAVE_GENERATE_URL, BAIBAOKU_STATUS_URL, LOG_PREFIX, SAVE_GENERATE_BACKEND_CHECK_TIMEOUT_MS, SAVE_GENERATE_BACKEND_CHECK_TTL_MS, SAVE_GENERATE_BACKEND_MISSING_RECHECK_MS, SAVE_GENERATE_DISPLAY_CLASS, SAVE_GENERATE_DISPLAY_STYLE_ID, SAVE_GENERATE_FETCH_KEY, SAVE_GENERATE_JOB_ID_HEADER, SAVE_GENERATE_LOCAL_REQUEST_GUARD_RELEASE_DELAY_MS, SAVE_GENERATE_PATH, SAVE_GENERATE_POLL_INTERVAL_MS, SAVE_GENERATE_POLL_TIMEOUT_MS, SAVE_GENERATE_RECOVERY_BLOCK_SELECTOR, SAVE_GENERATE_RECOVERY_BLOCK_TOAST_INTERVAL_MS, SAVE_GENERATE_RECOVERY_CHAT_READY_INTERVAL_MS, SAVE_GENERATE_RECOVERY_CHAT_READY_TIMEOUT_MS, SAVE_GENERATE_RESUME_CHECK_COOLDOWN_MS, SAVE_GENERATE_RESUME_CHECK_DELAY_MS, SAVE_GENERATE_SAVE_PATH, SAVE_GENERATE_SEEN_STORAGE_PREFIX, SAVE_GENERATE_STATUS_HEADER } from './constants.js';
+import { BAIBAOKU_SAVE_GENERATE_DISCARD_URL, BAIBAOKU_SAVE_GENERATE_URL, BAIBAOKU_STATUS_URL, LOG_PREFIX, SAVE_GENERATE_BACKEND_CHECK_TIMEOUT_MS, SAVE_GENERATE_BACKEND_CHECK_TTL_MS, SAVE_GENERATE_BACKEND_MISSING_RECHECK_MS, SAVE_GENERATE_DISPLAY_CLASS, SAVE_GENERATE_DISPLAY_STYLE_ID, SAVE_GENERATE_FETCH_KEY, SAVE_GENERATE_JOB_ID_HEADER, SAVE_GENERATE_LOCAL_REQUEST_GUARD_RELEASE_DELAY_MS, SAVE_GENERATE_PATH, SAVE_GENERATE_POLL_INTERVAL_MS, SAVE_GENERATE_POLL_TIMEOUT_MS, SAVE_GENERATE_RECOVERY_BLOCK_SELECTOR, SAVE_GENERATE_RECOVERY_BLOCK_TOAST_INTERVAL_MS, SAVE_GENERATE_RECOVERY_CHAT_READY_INTERVAL_MS, SAVE_GENERATE_RECOVERY_CHAT_READY_TIMEOUT_MS, SAVE_GENERATE_RESUME_CHECK_COOLDOWN_MS, SAVE_GENERATE_RESUME_CHECK_DELAY_MS, SAVE_GENERATE_SAVE_PATH, SAVE_GENERATE_SAVE_WAIT_TIMEOUT_MS, SAVE_GENERATE_SEEN_STORAGE_PREFIX, SAVE_GENERATE_STATUS_HEADER } from './constants.js';
 import { buildFetchHeaders, copyFetchRequestOptions, getFetchRequestMethod, getFetchRequestUrl } from './gzipHook.js';
 import { settings } from './state.js';
 import { getCompleteResponseToolName, getGenerationRequestId, markGenerationRequest } from './generateRequest.js';
@@ -828,14 +828,24 @@ async function maybeHandleSaveGenerateSaveRequest(state, input, init) {
         return null;
     }
 
-    const job = await waitSaveGenerateJobTerminal(state, record);
-    if (job?.status) {
+    const job = await waitSaveGenerateJobTerminal(state, record, {
+        timeoutMs: SAVE_GENERATE_SAVE_WAIT_TIMEOUT_MS,
+        failOpenOnChatUnsaved: true,
+    });
+    if (job?.status && job.status !== 'timeout') {
         record.status = job.status;
     }
-    clearActiveSaveGenerateCancelTarget(state, {
-        id: record.id,
-        chatId: record.save?.chatId,
-    });
+    if (job?.chatSaved === false) {
+        record.chatSaved = false;
+    }
+
+    const reachedTerminal = isSaveGenerateTerminalStatus(job?.status || record.status);
+    if (reachedTerminal) {
+        clearActiveSaveGenerateCancelTarget(state, {
+            id: record.id,
+            chatId: record.save?.chatId,
+        });
+    }
 
     if (job && isSaveGenerateChatAlreadySavedStatus(job)) {
         record.consumed = true;
@@ -870,8 +880,40 @@ function finishSaveGenerateNativeSave(state, record, job = null) {
         return;
     }
 
+    const recordChatId = String(record.save?.chatId || '').trim();
+    const recordFileName = String(record.save?.file_name || '').trim();
+    const recordAvatarUrl = String(record.save?.avatar_url || '').trim();
+    const recordCreatedAt = Number(record.createdAt || 0);
+    const effectiveStatus = String(job?.status || record.status || '');
+    const recordIsTerminal = isSaveGenerateTerminalStatus(effectiveStatus);
+
     record.consumed = true;
-    markSaveGenerateJobSeen(job?.id ? job : { id: record.id });
+    // 只有任务已经到达终态时才标为 seen;若是因任务仍在生成(timeout / streaming + chatSaved=false)
+    // 而放行中途保存,不要提前标 seen,否则用户随后关闭页面再回来时会错过该任务的离线恢复。
+    if (recordIsTerminal) {
+        markSaveGenerateJobSeen(job?.id ? job : { id: record.id });
+    }
+
+    // 原生 /api/chats/save 是全量覆盖当前聊天文件,成功后同一聊天更早积压的本地任务
+    // 已全部涵盖进硬盘文件,统一标为已消费,防止旧卡死任务再次拦截后续保存。
+    if (Array.isArray(state.pendingJobs)) {
+        for (const item of state.pendingJobs) {
+            if (!item || item.consumed || item === record) {
+                continue;
+            }
+            const sameChat = (recordChatId && String(item.save?.chatId || '').trim() === recordChatId)
+                || (recordFileName
+                    && String(item.save?.file_name || '').trim() === recordFileName
+                    && String(item.save?.avatar_url || '').trim() === recordAvatarUrl);
+            if (sameChat && Number(item.createdAt || 0) <= recordCreatedAt) {
+                item.consumed = true;
+                if (item.id && isSaveGenerateTerminalStatus(item.status)) {
+                    markSaveGenerateJobSeen({ id: item.id });
+                }
+            }
+        }
+    }
+
     cleanupSaveGenerateRecords(state);
 }
 
@@ -920,127 +962,214 @@ function findMatchingSaveGenerateRecord(state, saveBody) {
     return null;
 }
 
-async function waitSaveGenerateJobTerminal(state, record, { onUpdate = null } = {}) {
+async function waitSaveGenerateJobTerminal(state, record, { onUpdate = null, timeoutMs = SAVE_GENERATE_POLL_TIMEOUT_MS, failOpenOnChatUnsaved = false } = {}) {
     if (isSaveGenerateTerminalStatus(record.status)) {
-        onUpdate?.({ id: record.id, status: record.status });
-        return { id: record.id, status: record.status };
+        onUpdate?.({ id: record.id, status: record.status, chatSaved: record.chatSaved });
+        return { id: record.id, status: record.status, chatSaved: record.chatSaved };
     }
 
-    const streamedJob = await waitSaveGenerateJobTerminalEventStream(state, record, { onUpdate }).catch(error => {
+    if (failOpenOnChatUnsaved && record.chatSaved === false) {
+        return { id: record.id, status: record.status || 'streaming', chatSaved: false };
+    }
+
+    const effectiveTimeoutMs = Math.max(0, Number(timeoutMs ?? SAVE_GENERATE_POLL_TIMEOUT_MS));
+    const deadline = Date.now() + effectiveTimeoutMs;
+
+    const streamedJob = await waitSaveGenerateJobTerminalEventStream(state, record, {
+        onUpdate,
+        deadline,
+        failOpenOnChatUnsaved,
+    }).catch(error => {
         console.debug(`${LOG_PREFIX} save-generate event stream failed; falling back to polling`, error);
         return null;
     });
-    if (streamedJob && isSaveGenerateTerminalStatus(streamedJob.status)) {
+    if (streamedJob && (isSaveGenerateTerminalStatus(streamedJob.status)
+        || (failOpenOnChatUnsaved && streamedJob.chatSaved === false)
+        || streamedJob.status === 'timeout')) {
         return streamedJob;
     }
 
-    return waitSaveGenerateJobTerminalPolling(state, record, { onUpdate });
+    if (Date.now() >= deadline) {
+        return { id: record.id, status: 'timeout' };
+    }
+
+    return waitSaveGenerateJobTerminalPolling(state, record, { onUpdate, deadline, failOpenOnChatUnsaved });
 }
 
-async function waitSaveGenerateJobTerminalPolling(state, record, { onUpdate = null } = {}) {
-    const deadline = Date.now() + SAVE_GENERATE_POLL_TIMEOUT_MS;
+async function waitSaveGenerateJobTerminalPolling(state, record, { onUpdate = null, deadline = Date.now() + SAVE_GENERATE_POLL_TIMEOUT_MS, failOpenOnChatUnsaved = false } = {}) {
     while (Date.now() < deadline) {
-        const job = await fetchSaveGenerateJobStatus(state.originalFetch, record.id).catch(error => {
+        const remainingMs = deadline - Date.now();
+        const job = await fetchSaveGenerateJobStatus(state.originalFetch, record.id, { timeoutMs: remainingMs }).catch(error => {
             console.debug(`${LOG_PREFIX} save-generate status polling failed`, error);
             return null;
         });
 
         if (job?.status) {
             record.status = job.status;
+            if (job.chatSaved === false) {
+                record.chatSaved = false;
+            }
             onUpdate?.(job);
         }
 
-        if (job && isSaveGenerateTerminalStatus(job.status)) {
+        if (job && (isSaveGenerateTerminalStatus(job.status) || (failOpenOnChatUnsaved && job.chatSaved === false))) {
             return job;
         }
 
-        await delaySaveGeneratePoll(SAVE_GENERATE_POLL_INTERVAL_MS);
+        const sleepMs = Math.min(SAVE_GENERATE_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now()));
+        if (sleepMs <= 0) {
+            break;
+        }
+        await delaySaveGeneratePoll(sleepMs);
     }
 
     return { id: record.id, status: 'timeout' };
 }
 
-async function waitSaveGenerateJobTerminalEventStream(state, record, { onUpdate = null } = {}) {
+async function waitSaveGenerateJobTerminalEventStream(state, record, { onUpdate = null, deadline = Date.now() + SAVE_GENERATE_POLL_TIMEOUT_MS, failOpenOnChatUnsaved = false } = {}) {
     if (!state?.originalFetch || !record?.id || typeof TextDecoder === 'undefined') {
         return null;
     }
 
-    const headers = new Headers(getRequestHeaders());
-    const response = await state.originalFetch(`${BAIBAOKU_SAVE_GENERATE_URL}/${encodeURIComponent(record.id)}/events`, {
-        method: 'GET',
-        headers,
-        cache: 'no-store',
+    const remainingBeforeFetch = deadline - Date.now();
+    if (remainingBeforeFetch <= 0) {
+        return { id: record.id, status: 'timeout' };
+    }
+
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    let timedOut = false;
+    let timeoutTimer = null;
+    const timeoutPromise = new Promise(resolve => {
+        timeoutTimer = setTimeout(() => {
+            timedOut = true;
+            controller?.abort();
+            resolve(null);
+        }, remainingBeforeFetch);
     });
 
-    if (response.status === 404 || response.status === 405 || response.status === 501) {
-        return null;
-    }
-    if (!response.ok || !response.body || typeof response.body.getReader !== 'function') {
-        throw new Error(`HTTP ${response.status}`);
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let latestJob = null;
-
-    const processBlock = block => {
-        const event = parseSaveGenerateEventStreamBlock(block);
-        if (!event.data) {
-            return null;
-        }
-
-        let payload = null;
-        try {
-            payload = JSON.parse(event.data);
-        } catch {
-            return null;
-        }
-
-        if (!payload?.status) {
-            return null;
-        }
-
-        latestJob = payload;
-        record.status = payload.status;
-        onUpdate?.(payload);
-        return payload;
-    };
-
     try {
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-                break;
+        const headers = new Headers(getRequestHeaders());
+        const response = await Promise.race([
+            state.originalFetch(`${BAIBAOKU_SAVE_GENERATE_URL}/${encodeURIComponent(record.id)}/events`, {
+                method: 'GET',
+                headers,
+                cache: 'no-store',
+                ...(controller ? { signal: controller.signal } : {}),
+            }),
+            timeoutPromise,
+        ]);
+
+        if (timedOut || !response) {
+            return { id: record.id, status: 'timeout' };
+        }
+
+        if (response.status === 404 || response.status === 405 || response.status === 501) {
+            return null;
+        }
+        if (!response.ok || !response.body || typeof response.body.getReader !== 'function') {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let latestJob = null;
+
+        const processBlock = block => {
+            const event = parseSaveGenerateEventStreamBlock(block);
+            if (!event.data) {
+                return null;
             }
 
-            buffer += decoder.decode(value, { stream: true });
-            buffer = buffer.replace(/\r\n/g, '\n');
+            let payload = null;
+            try {
+                payload = JSON.parse(event.data);
+            } catch {
+                return null;
+            }
 
-            let separator = buffer.indexOf('\n\n');
-            while (separator >= 0) {
-                const block = buffer.slice(0, separator);
-                buffer = buffer.slice(separator + 2);
-                const job = processBlock(block);
-                if (job && isSaveGenerateTerminalStatus(job.status)) {
+            if (!payload?.status) {
+                return null;
+            }
+
+            latestJob = payload;
+            record.status = payload.status;
+            if (payload.chatSaved === false) {
+                record.chatSaved = false;
+            }
+            onUpdate?.(payload);
+            return payload;
+        };
+
+        try {
+            while (true) {
+                const remainingMs = deadline - Date.now();
+                if (remainingMs <= 0) {
+                    timedOut = true;
+                    void reader.cancel?.().catch(() => {});
+                    break;
+                }
+                let readTimer = null;
+                const readResult = await Promise.race([
+                    reader.read(),
+                    new Promise(resolve => {
+                        readTimer = setTimeout(() => {
+                            timedOut = true;
+                            void reader.cancel?.().catch(() => {});
+                            resolve({ done: true, value: undefined });
+                        }, remainingMs);
+                    }),
+                ]);
+                if (readTimer !== null) {
+                    clearTimeout(readTimer);
+                }
+                const { done, value } = readResult;
+                if (done) {
+                    break;
+                }
+
+                buffer += decoder.decode(value, { stream: true });
+                buffer = buffer.replace(/\r\n/g, '\n');
+
+                let separator = buffer.indexOf('\n\n');
+                while (separator >= 0) {
+                    const block = buffer.slice(0, separator);
+                    buffer = buffer.slice(separator + 2);
+                    const job = processBlock(block);
+                    if (job && (isSaveGenerateTerminalStatus(job.status) || (failOpenOnChatUnsaved && job.chatSaved === false))) {
+                        void reader.cancel?.().catch(() => {});
+                        return job;
+                    }
+                    separator = buffer.indexOf('\n\n');
+                }
+            }
+
+            buffer += decoder.decode();
+            if (buffer.trim()) {
+                const job = processBlock(buffer);
+                if (job && (isSaveGenerateTerminalStatus(job.status) || (failOpenOnChatUnsaved && job.chatSaved === false))) {
                     return job;
                 }
-                separator = buffer.indexOf('\n\n');
             }
+        } finally {
+            reader.releaseLock?.();
         }
 
-        buffer += decoder.decode();
-        if (buffer.trim()) {
-            const job = processBlock(buffer);
-            if (job && isSaveGenerateTerminalStatus(job.status)) {
-                return job;
-            }
+        if (timedOut) {
+            return { id: record.id, status: 'timeout' };
         }
+
+        return latestJob && (isSaveGenerateTerminalStatus(latestJob.status) || (failOpenOnChatUnsaved && latestJob.chatSaved === false))
+            ? latestJob
+            : null;
+    } catch (error) {
+        if (timedOut) {
+            return { id: record.id, status: 'timeout' };
+        }
+        throw error;
     } finally {
-        reader.releaseLock?.();
+        clearTimeout(timeoutTimer);
     }
-
-    return latestJob && isSaveGenerateTerminalStatus(latestJob.status) ? latestJob : null;
 }
 
 function parseSaveGenerateEventStreamBlock(block) {
@@ -1115,18 +1244,38 @@ function watchLocalSaveGenerateTerminalStatus(state, jobId) {
         });
 }
 
-async function fetchSaveGenerateJobStatus(fetchFn, jobId) {
+async function fetchSaveGenerateJobStatus(fetchFn, jobId, { timeoutMs = 0 } = {}) {
     const headers = new Headers(getRequestHeaders());
-    const response = await fetchFn(`${BAIBAOKU_SAVE_GENERATE_URL}/${encodeURIComponent(jobId)}`, {
-        method: 'GET',
-        headers,
-        cache: 'no-store',
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || payload?.ok !== true) {
-        throw new Error(payload?.message || payload?.error?.message || `HTTP ${response.status}`);
+    const controller = timeoutMs > 0 && typeof AbortController === 'function' ? new AbortController() : null;
+    let timer = null;
+    try {
+        const fetchPromise = fetchFn(`${BAIBAOKU_SAVE_GENERATE_URL}/${encodeURIComponent(jobId)}`, {
+            method: 'GET',
+            headers,
+            cache: 'no-store',
+            ...(controller ? { signal: controller.signal } : {}),
+        });
+        const response = timeoutMs > 0
+            ? await Promise.race([
+                fetchPromise,
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => {
+                        controller?.abort();
+                        reject(new Error('save-generate status request timed out'));
+                    }, timeoutMs);
+                }),
+            ])
+            : await fetchPromise;
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.ok !== true) {
+            throw new Error(payload?.message || payload?.error?.message || `HTTP ${response.status}`);
+        }
+        return payload.data || null;
+    } finally {
+        if (timer !== null) {
+            clearTimeout(timer);
+        }
     }
-    return payload.data || null;
 }
 
 async function cancelSaveGenerateJob(fetchFn, jobId, { chatId = '' } = {}) {

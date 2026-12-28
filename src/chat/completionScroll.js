@@ -47,14 +47,30 @@ function installMessageCompletionScrollToMiddle() {
     const messageRenderedHandler = () => {
         updateMessageCompletionScrollBottomAnchor(state, 'message-rendered');
     };
+    const chatChangedHandler = () => {
+        resetMessageCompletionScrollStateForChatChange(state);
+    };
 
     addMessageCompletionScrollEventHandler(event_types.GENERATION_STARTED, generationStartedHandler);
     addMessageCompletionScrollEventHandler(event_types.USER_MESSAGE_RENDERED, messageRenderedHandler);
     addMessageCompletionScrollEventHandler(event_types.CHARACTER_MESSAGE_RENDERED, messageRenderedHandler);
     addMessageCompletionScrollEventHandler(event_types.GENERATION_STOPPED, () => generationEndedHandler('generation-stopped'));
     addMessageCompletionScrollEventHandler(event_types.GENERATION_ENDED, () => generationEndedHandler('generation-ended'));
+    addMessageCompletionScrollEventHandler(event_types.CHAT_CHANGED, chatChangedHandler);
 
     state.installed = true;
+    ensureMessageCompletionScrollChatListener(state);
+}
+
+function resetMessageCompletionScrollStateForChatChange(state = getMessageCompletionScrollState()) {
+    state.generationToken = Number(state.generationToken || 0) + 1;
+    state.scrolledToken = state.generationToken;
+    state.generationActive = false;
+    state.shouldScroll = false;
+    state.userInteracted = false;
+    clearMessageCompletionScrollTimers(state);
+    finishMessageCompletionScrollSettle(state);
+    removeLongChatDomRenderBottomAnchor(state);
     ensureMessageCompletionScrollChatListener(state);
 }
 
@@ -146,6 +162,9 @@ function updateMessageCompletionScrollBottomAnchor(state = getMessageCompletionS
 
     const chat = document.querySelector('#chat');
     if (!(chat instanceof HTMLElement) || isWelcomePageDisplayed(chat)) {
+        clearTimeout(state.anchorTimer);
+        state.anchorTimer = null;
+        removeLongChatDomRenderBottomAnchor(state);
         return;
     }
 

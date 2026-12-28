@@ -316,7 +316,7 @@ function refreshLongChatDomRenderOptimization({ reason = '', mode = 'full', mess
 
     refreshStats.messages = messages.length;
     refreshStats.optimized = shouldOptimize;
-    chatElement.classList.toggle('bai-bai-toolkit-long-chat-render-optimized', shouldOptimize);
+    setElementClassPresent(chatElement, 'bai-bai-toolkit-long-chat-render-optimized', shouldOptimize);
 
     const editingMessages = getLongChatDomRenderEditingMessages(chatElement);
     const uncontainedTailMessages = getLongChatDomRenderUncontainedTailMessages(messages, chat.length);
@@ -404,7 +404,7 @@ function refreshLongChatDomRenderIncremental({ state, chatElement, chat, reason 
 
     refreshStats.messages = Number(state.messageCount || 0);
     refreshStats.optimized = shouldOptimize;
-    chatElement.classList.toggle('bai-bai-toolkit-long-chat-render-optimized', shouldOptimize);
+    setElementClassPresent(chatElement, 'bai-bai-toolkit-long-chat-render-optimized', shouldOptimize);
 
     const editingMessages = getLongChatDomRenderEditingMessages(chatElement);
     const chatWidth = chatElement.clientWidth || window.innerWidth;
@@ -861,7 +861,7 @@ function applyLongChatDomRenderToMessage(element, chat, refreshStats = null, opt
         element.style.setProperty(LONG_CHAT_DOM_RENDER_HEIGHT_VAR, `${Math.round(height)}px`);
     }
 
-    element.classList.add('bai-bai-toolkit-long-chat-contained');
+    setElementClassPresent(element, 'bai-bai-toolkit-long-chat-contained', true);
     if (record) {
         record.appliedSignature = applySignature;
         record.contained = true;
@@ -1086,7 +1086,7 @@ function pruneLongChatDomRenderCurrentChatHeightCache() {
 
 function cleanupLongChatDomRenderMessages() {
     removeLongChatDomRenderBottomAnchor();
-    document.querySelector('#chat')?.classList.remove('bai-bai-toolkit-long-chat-render-optimized');
+    setElementClassPresent(document.querySelector('#chat'), 'bai-bai-toolkit-long-chat-render-optimized', false);
     for (const element of document.querySelectorAll('#chat .mes.bai-bai-toolkit-long-chat-contained')) {
         cleanupLongChatDomRenderMessage(element);
     }
@@ -1098,7 +1098,7 @@ function cleanupLongChatDomRenderMessage(element, record = null) {
         return;
     }
 
-    element.classList.remove('bai-bai-toolkit-long-chat-contained');
+    setElementClassPresent(element, 'bai-bai-toolkit-long-chat-contained', false);
     element.style.removeProperty(LONG_CHAT_DOM_RENDER_HEIGHT_VAR);
 
     if (record) {
@@ -1363,6 +1363,25 @@ function ensureLongChatDomRenderInstantScroll(chat, state) {
     chat.style.scrollBehavior = 'auto';
 }
 
+function setElementClassPresent(element, className, present) {
+    if (!(element instanceof HTMLElement) || !className) {
+        return false;
+    }
+
+    const hasClass = element.classList.contains(className);
+    if (Boolean(present) === hasClass) {
+        return false;
+    }
+
+    if (present) {
+        element.classList.add(className);
+    } else {
+        element.classList.remove(className);
+    }
+
+    return true;
+}
+
 function ensureLongChatDomRenderBottomAnchor(chat, state) {
     if (!(chat instanceof HTMLElement)) {
         return;
@@ -1380,17 +1399,23 @@ function ensureLongChatDomRenderBottomAnchor(chat, state) {
         chat.append(anchor);
     }
 
-    chat.classList.add(LONG_CHAT_DOM_RENDER_BOTTOM_ANCHORED_CLASS);
+    setElementClassPresent(chat, LONG_CHAT_DOM_RENDER_BOTTOM_ANCHORED_CLASS, true);
 }
 
 function removeLongChatDomRenderBottomAnchor(state = getLongChatDomRenderState()) {
     const anchor = state.bottomAnchorElement;
     if (anchor instanceof HTMLElement) {
-        anchor.parentElement?.classList.remove(LONG_CHAT_DOM_RENDER_BOTTOM_ANCHORED_CLASS);
+        const parent = anchor.parentElement;
         anchor.remove();
+        if (parent instanceof HTMLElement && !parent.querySelector(`:scope > .${LONG_CHAT_DOM_RENDER_BOTTOM_ANCHOR_CLASS}`)) {
+            setElementClassPresent(parent, LONG_CHAT_DOM_RENDER_BOTTOM_ANCHORED_CLASS, false);
+        }
     }
 
-    document.querySelector('#chat')?.classList.remove(LONG_CHAT_DOM_RENDER_BOTTOM_ANCHORED_CLASS);
+    const chat = document.querySelector('#chat');
+    if (chat instanceof HTMLElement && !chat.querySelector(`:scope > .${LONG_CHAT_DOM_RENDER_BOTTOM_ANCHOR_CLASS}`)) {
+        setElementClassPresent(chat, LONG_CHAT_DOM_RENDER_BOTTOM_ANCHORED_CLASS, false);
+    }
     state.bottomAnchorElement = null;
 }
 

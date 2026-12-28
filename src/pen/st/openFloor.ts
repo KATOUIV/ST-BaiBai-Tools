@@ -51,13 +51,38 @@ export function openFloorInPen(floor: number): boolean {
 
 export type ApplyFloorResult = 'saved' | 'chat-changed' | 'floor-changed' | 'unavailable';
 
+/**
+ * 等一个可能被外部监听卡住的副作用 promise，超时后不再无限阻塞调用方。
+ */
+async function settleWithTimeout(promise: Promise<unknown>, timeoutMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise.then(() => true),
+      new Promise<boolean>(resolve => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+const SAVE_CHAT_TIMEOUT_MS = 15000;
+const POST_SAVE_EVENT_TIMEOUT_MS = 3000;
+
 async function emitMessageEvent(
   context: STContext,
   event: unknown,
   floor: number,
 ): Promise<void> {
-  if (event !== undefined && context.eventSource?.emit) {
-    await context.eventSource.emit(event, floor);
+  if (event === undefined || !context.eventSource?.emit) return;
+  const settled = await settleWithTimeout(
+    Promise.resolve(context.eventSource.emit(event, floor)),
+    POST_SAVE_EVENT_TIMEOUT_MS,
+  );
+  if (!settled) {
+    console.warn(`[柏宝砚] ${String(event)} 事件监听超时，已跳过等待`);
   }
 }
 
@@ -71,7 +96,12 @@ async function refreshRenderedMessage(
 
   if (typeof context.updateMessageBlock === 'function') {
     try {
-      await context.updateMessageBlock(floor, message);
+      const settled = await settleWithTimeout(
+        Promise.resolve(context.updateMessageBlock(floor, message)),
+        POST_SAVE_EVENT_TIMEOUT_MS,
+      );
+      if (settled) return;
+      console.warn('[柏宝砚] updateMessageBlock 超时，已跳过等待');
       return;
     } catch {
       // 局部刷新失败时回退到完整重载。
@@ -79,7 +109,15 @@ async function refreshRenderedMessage(
   }
 
   try {
-    await context.reloadCurrentChat?.();
+    if (typeof context.reloadCurrentChat === 'function') {
+      const settled = await settleWithTimeout(
+        Promise.resolve(context.reloadCurrentChat()),
+        POST_SAVE_EVENT_TIMEOUT_MS,
+      );
+      if (!settled) {
+        console.warn('[柏宝砚] reloadCurrentChat 超时，已跳过等待');
+      }
+    }
   } catch (error) {
     console.warn('[柏宝砚] 楼层已保存，但界面刷新失败', error);
   }
@@ -119,7 +157,13 @@ export async function applyFloorText(
   setMessageText(message, nextText);
 
   try {
-    await context.saveChat();
+    const settled = await settleWithTimeout(
+      Promise.resolve(context.saveChat()),
+      SAVE_CHAT_TIMEOUT_MS,
+    );
+    if (!settled) {
+      throw new Error('保存聊天超时，请检查酒馆连接或稍后重试');
+    }
   } catch (error) {
     message.mes = previousText;
     if (

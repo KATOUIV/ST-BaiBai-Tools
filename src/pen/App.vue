@@ -1152,6 +1152,7 @@ async function deleteMultiSelected(): Promise<void> {
     }
     if (ui.floor === floor && ui.chatId === chatId) {
       openFloorInPen(floor);
+      await nextTick();
       workMode.value = 'multi';
       if (anchor) {
         await nextTick();
