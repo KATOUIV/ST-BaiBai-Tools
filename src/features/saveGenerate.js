@@ -7,6 +7,7 @@ import { BAIBAOKU_SAVE_GENERATE_DISCARD_URL, BAIBAOKU_SAVE_GENERATE_URL, BAIBAOK
 import { buildFetchHeaders, copyFetchRequestOptions, getFetchRequestMethod, getFetchRequestUrl } from './gzipHook.js';
 import { settings } from './state.js';
 import { getCompleteResponseToolName, getGenerationRequestId, markGenerationRequest } from './generateRequest.js';
+import { invalidateRecentChatsCache } from '../chat/welcomeRecentCache.js';
 import { readFetchJsonBody } from './util.js';
 
 function installSaveGenerateFetchHook() {
@@ -1952,6 +1953,7 @@ function handleSaveGenerateJobForCurrentChat(state, job, chatId, reason = 'unkno
     setSaveGenerateRecoveryLock(state, job, chatId);
 
     if (isSaveGenerateSavedStatus(job.status)) {
+        invalidateRecentChatsCache('save-generate-recovered');
         updateSaveGenerateResumeDisplay(state, job);
         void maybeRecoverCurrentChatForSaveGenerateJob(job, chatId, reason)
             .catch(error => {

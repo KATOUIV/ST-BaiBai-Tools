@@ -47,6 +47,7 @@ import {
   closePen,
   cycleTheme,
   applyParagraphReplacements,
+  extractSelectedParagraphs,
   lastOpenedAt,
   modalHost,
   THEMES,
@@ -123,7 +124,8 @@ const editingResultId = ref<number | null>(null);
 const resultDraft = ref('');
 /* 工作台模式:标注=给 AI 下指令;多选=点选多段一次填同一组要求;编辑=不走 AI,直接手动改文 */
 const workMode = ref<'annotate' | 'multi' | 'edit'>('annotate');
-const editDrafts = ref<string[]>([]);
+const editFullText = ref('');
+const documentScroll = ref<HTMLElement | null>(null);
 /* 多选模式的选中段落与共用要求草稿(应用后写入各段标注,自身即清空) */
 const multiSelected = ref<number[]>([]);
 const bulkPhraseIds = ref<number[]>([]);
@@ -236,7 +238,7 @@ watch(
     editingResultId.value = null;
     resultDraft.value = '';
     workMode.value = 'annotate';
-    editDrafts.value = [];
+    editFullText.value = '';
     multiSelected.value = [];
     bulkPhraseIds.value = [];
     bulkNote.value = '';
@@ -810,6 +812,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.clearTimeout(floorSearchTimer);
+  window.clearTimeout(copiedFeedbackTimer);
+  window.clearTimeout(toastTimer);
   const context = getContext();
   if (chatChangedHandler && chatChangedEvent && typeof context?.eventSource?.off === 'function') {
     context.eventSource.off(chatChangedEvent, chatChangedHandler);
@@ -932,6 +936,7 @@ watch(
   stage => {
     if (stage !== 'annotate') {
       workMode.value = 'annotate';
+      editFullText.value = '';
       multiSelected.value = [];
       bulkPhraseIds.value = [];
       bulkNote.value = '';
@@ -950,11 +955,57 @@ const vAutogrow = {
   updated: (el: HTMLTextAreaElement) => growTextarea(el),
 };
 
-function setWorkMode(mode: 'annotate' | 'multi' | 'edit'): void {
+interface ParagraphScrollAnchor {
+  paragraphId: number;
+  offsetFromTop: number;
+}
+
+/* 全文编辑框背后的镜像层按行渲染,非空行带与段落列表同号的 data-para-id;
+   切换模式前后都按它找「视口最上方那段」,把同一段对齐回原位置 */
+const fullEditLines = computed(() => {
+  let paragraphId = 0;
+  return editFullText.value.split(/\r\n|\n|\r/).map(text => ({
+    text,
+    paragraphId: text.trim() ? ++paragraphId : null,
+  }));
+});
+
+function paragraphNodes(container: HTMLElement): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>('[data-para-id]')];
+}
+
+/** 记录视口最上方可见的段落及其距滚动区顶部的像素偏移 */
+function captureParagraphAnchor(): ParagraphScrollAnchor | null {
+  const container = documentScroll.value;
+  if (!container || container.scrollTop <= 1) return null;
+  const containerTop = container.getBoundingClientRect().top;
+  for (const node of paragraphNodes(container)) {
+    const rect = node.getBoundingClientRect();
+    if (rect.height === 0 || rect.bottom <= containerTop + 4) continue;
+    return { paragraphId: Number(node.dataset.paraId), offsetFromTop: rect.top - containerTop };
+  }
+  return null;
+}
+
+/** 把锚点段落滚回原位置;该段被收起(思维链)或已删掉时,对齐到其后第一个可见段 */
+function restoreParagraphAnchor(anchor: ParagraphScrollAnchor): void {
+  const container = documentScroll.value;
+  if (!container) return;
+  const target = paragraphNodes(container).find(
+    node =>
+      Number(node.dataset.paraId) >= anchor.paragraphId && node.getBoundingClientRect().height > 0,
+  );
+  if (!target) return;
+  const offset = target.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  container.scrollTop += offset - anchor.offsetFromTop;
+}
+
+async function setWorkMode(mode: 'annotate' | 'multi' | 'edit'): Promise<void> {
   if (mode === workMode.value) return;
+  const anchor = captureParagraphAnchor();
   if (mode === 'edit') {
     expandedId.value = null;
-    editDrafts.value = ui.paragraphs.map(paragraph => paragraph.text);
+    editFullText.value = ui.originalText;
   }
   if (mode === 'multi') {
     expandedId.value = null;
@@ -963,6 +1014,9 @@ function setWorkMode(mode: 'annotate' | 'multi' | 'edit'): void {
     bulkNote.value = '';
   }
   workMode.value = mode;
+  if (!anchor) return;
+  await nextTick();
+  restoreParagraphAnchor(anchor);
 }
 
 /* —— 多选批量标注:点选若干段落,把同一组要求一次写入每段的标注 —— */
@@ -1009,35 +1063,128 @@ function cancelMultiSelect(): void {
   bulkNote.value = '';
 }
 
-function discardManualEdit(): void {
-  workMode.value = 'annotate';
-  editDrafts.value = [];
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // 某些 WebView/非安全上下文下 Clipboard API 不可用,回退到隐藏 textarea
+    }
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0;';
+  document.body.appendChild(textarea);
+  textarea.focus({ preventScroll: true });
+  textarea.select();
+  textarea.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  } finally {
+    textarea.remove();
+  }
+  return ok;
 }
 
-const editDirty = computed(() =>
-  ui.paragraphs.some(
-    (paragraph, index) => (editDrafts.value[index] ?? paragraph.text).trim() !== paragraph.text,
-  ),
-);
+const copiedFeedback = ref(false);
+let copiedFeedbackTimer = 0;
 
-/* 手动保存:只把改过的段落交给 applyParagraphReplacements,未动行的空白/缩进原样保留;
-   段落清空即删除该行(与审阅页接受「删除行」同一语义) */
+async function copyMultiSelected(): Promise<void> {
+  if (!multiSelected.value.length) return;
+  const text = extractSelectedParagraphs(ui.originalText, multiSelected.value);
+  if (!text) return;
+  const count = multiSelected.value.length;
+  const ok = await copyTextToClipboard(text);
+  if (ok) {
+    copiedFeedback.value = true;
+    window.clearTimeout(copiedFeedbackTimer);
+    copiedFeedbackTimer = window.setTimeout(() => {
+      copiedFeedback.value = false;
+    }, 1500);
+    showToast(`已复制 ${count} 段`);
+  } else {
+    showToast('复制失败，请检查剪贴板权限');
+  }
+}
+
+async function deleteMultiSelected(): Promise<void> {
+  if (saving.value || replacing.value || generating.value || viewingGenerationTarget.value) return;
+  if (!multiSelected.value.length) return;
+  if (ui.floor == null) {
+    showToast('当前楼层不可用');
+    return;
+  }
+
+  const replacements = new Map<number, string>(
+    multiSelected.value.map(id => [id, ''] as const),
+  );
+  const nextText = applyParagraphReplacements(ui.originalText, replacements);
+  if (!nextText.trim()) {
+    showToast('不能把楼层全部删空');
+    return;
+  }
+
+  const count = multiSelected.value.length;
+  const floor = ui.floor;
+  const originalText = ui.originalText;
+  const chatId = ui.chatId;
+  const hadMarks = hasInstructions.value;
+  const anchor = captureParagraphAnchor();
+  saving.value = true;
+  try {
+    const result = await applyFloorText(floor, originalText, nextText, chatId);
+    if (result === 'chat-changed') {
+      showToast('当前聊天已经切换，不能删除段落');
+      return;
+    }
+    if (result === 'floor-changed') {
+      showToast('楼层内容已经变化，请重新打开砚');
+      return;
+    }
+    if (result !== 'saved') {
+      showToast('无法保存当前楼层');
+      return;
+    }
+    if (ui.floor === floor && ui.chatId === chatId) {
+      openFloorInPen(floor);
+      workMode.value = 'multi';
+      if (anchor) {
+        await nextTick();
+        restoreParagraphAnchor(anchor);
+      }
+    }
+    showToast(hadMarks ? `已删除 ${count} 段，原有标注已随行号变化重置` : `已删除 ${count} 段`);
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : '删除段落失败');
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function discardManualEdit(): Promise<void> {
+  await setWorkMode('annotate');
+  editFullText.value = '';
+}
+
+const editDirty = computed(() => editFullText.value !== ui.originalText);
+
+/* 手动保存:全文直写,保留空行、缩进与换行;不可保存为空 */
 async function saveManualEdit(): Promise<void> {
   if (saving.value || replacing.value || generating.value || viewingGenerationTarget.value) return;
   if (ui.floor == null) {
     showToast('当前楼层不可用');
     return;
   }
-  const replacements = new Map<number, string>();
-  ui.paragraphs.forEach((paragraph, index) => {
-    const draft = (editDrafts.value[index] ?? paragraph.text).trim();
-    if (draft !== paragraph.text) replacements.set(paragraph.id, draft);
-  });
-  if (!replacements.size) {
+  const nextText = editFullText.value;
+  if (nextText === ui.originalText) {
     showToast('内容没有变化');
     return;
   }
-  const nextText = applyParagraphReplacements(ui.originalText, replacements);
   if (!nextText.trim()) {
     showToast('不能把楼层保存为空');
     return;
@@ -1177,9 +1324,11 @@ async function finishReview(): Promise<void> {
   }
 }
 
+let toastTimer = 0;
 function showToast(message: string): void {
   toastText.value = message;
-  window.setTimeout(() => {
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
     if (toastText.value === message) toastText.value = '';
   }, 2200);
 }
@@ -1595,7 +1744,7 @@ function onOverlayClick(event: MouseEvent): void {
                 </div>
               </div>
 
-              <main v-if="ui.stage === 'annotate'" class="bby-document" aria-label="楼层全文">
+              <main v-if="ui.stage === 'annotate'" ref="documentScroll" class="bby-document" aria-label="楼层全文">
                 <Collapsible v-if="workMode === 'annotate'" title="整体要求" class="bby-work-fold">
                   <template #badge>
                     <i v-if="generalFilled" class="bby-tab-dot"></i>
@@ -1727,6 +1876,19 @@ function onOverlayClick(event: MouseEvent): void {
                 </Collapsible>
 
                 <div class="bby-sheet">
+                <template v-if="workMode === 'edit'">
+                  <div class="bby-full-edit-wrap">
+                    <div class="bby-full-edit-mirror" aria-hidden="true"><span v-for="(line, index) in fullEditLines" :key="index" :data-para-id="line.paragraphId">{{ `${line.text}\n` }}</span></div>
+                    <textarea
+                      v-model="editFullText"
+                      class="bby-full-edit-input"
+                      spellcheck="false"
+                      aria-label="编辑楼层全文"
+                      placeholder="输入或粘贴楼层全文"
+                    ></textarea>
+                  </div>
+                </template>
+                <template v-else>
                 <div v-if="thinkingParagraphIds.size" class="bby-think-bar">
                   <span>{{ penSettings.hideThinking ? '已收起' : '正在显示' }}思维链/草稿 {{ thinkingParagraphIds.size }} 行</span>
                   <button class="bby-text-action" type="button" @click="penSettings.hideThinking = !penSettings.hideThinking">
@@ -1734,26 +1896,18 @@ function onOverlayClick(event: MouseEvent): void {
                   </button>
                 </div>
                 <article
-                  v-for="(paragraph, index) in ui.paragraphs"
+                  v-for="paragraph in ui.paragraphs"
                   v-show="!isThinkingHidden(paragraph.id)"
                   :key="paragraph.id"
+                  :data-para-id="paragraph.id"
                   class="bby-para"
                   :class="{
                     'is-open': workMode === 'annotate' && expandedId === paragraph.id,
-                    'is-marked': workMode !== 'edit' && isMarked(paragraph.id),
+                    'is-marked': isMarked(paragraph.id),
                     'is-selected': workMode === 'multi' && isMultiSelected(paragraph.id),
                   }"
                 >
-                  <textarea
-                    v-if="workMode === 'edit'"
-                    v-model="editDrafts[index]"
-                    v-autogrow
-                    class="bby-para-text bby-para-edit"
-                    rows="1"
-                    spellcheck="false"
-                    aria-label="手动编辑本行"
-                  ></textarea>
-                  <template v-else-if="workMode === 'multi'">
+                  <template v-if="workMode === 'multi'">
                     <button
                       class="bby-para-text bby-para-selectable"
                       type="button"
@@ -1810,6 +1964,7 @@ function onOverlayClick(event: MouseEvent): void {
                   </Transition>
                   </template>
                 </article>
+                </template>
                 </div>
 
                 <p v-if="generationError" class="bby-error-message">{{ generationError }}</p>
@@ -1902,14 +2057,17 @@ function onOverlayClick(event: MouseEvent): void {
                 class="bby-bulk-editor"
                 aria-label="批量标注要求"
               >
-                <div class="bby-para-editor-head">
-                  <span>{{ multiSelected.length ? `已选 ${multiSelected.length} 段，填写共同要求` : '先点选上方段落' }}</span>
+                <div class="bby-bulk-top">
+                  <span class="bby-bulk-status">
+                    {{ multiSelected.length ? `已选 ${multiSelected.length} 段` : '先点选上方段落' }}
+                  </span>
+                  <PhrasePicker v-if="phrases.length" v-model="bulkPhraseIds" :phrases="phrases" />
                 </div>
-                <PhrasePicker v-if="phrases.length" v-model="bulkPhraseIds" :phrases="phrases" />
                 <textarea
                   v-model="bulkNote"
+                  rows="1"
                   class="bby-input bby-note bby-bulk-note"
-                  placeholder="填写希望如何修改选中的这几段"
+                  placeholder="填写共同改写要求"
                 ></textarea>
               </section>
 
@@ -1944,6 +2102,26 @@ function onOverlayClick(event: MouseEvent): void {
                     </ul>
                   </Transition>
                 </div>
+                <div v-else-if="ui.stage === 'annotate' && workMode === 'multi'" class="bby-multi-quick-actions">
+                  <button
+                    class="bby-button"
+                    type="button"
+                    :disabled="!multiSelected.length"
+                    title="复制选中段落"
+                    @click="copyMultiSelected"
+                  >
+                    <Icon :name="copiedFeedback ? 'check' : 'copy'" /> {{ copiedFeedback ? '已复制' : '复制' }}
+                  </button>
+                  <button
+                    class="bby-button bby-danger"
+                    type="button"
+                    :disabled="!multiSelected.length || saving || replacing || generating || viewingGenerationTarget"
+                    title="删除选中段落并保存"
+                    @click="deleteMultiSelected"
+                  >
+                    <Icon name="trash" /> {{ saving ? '删除中…' : '删除' }}
+                  </button>
+                </div>
                 <span v-else></span>
                 <div class="bby-action-buttons">
                   <button v-if="generating" class="bby-button" type="button" @click="cancelGeneration">
@@ -1964,13 +2142,13 @@ function onOverlayClick(event: MouseEvent): void {
                       </button>
                     </template>
                     <template v-else-if="workMode === 'multi'">
-                      <button class="bby-button" type="button" @click="cancelMultiSelect">
+                      <button class="bby-button" type="button" :disabled="saving" @click="cancelMultiSelect">
                         <Icon name="undo" /> 取消
                       </button>
                       <button
                         class="bby-button bby-primary"
                         type="button"
-                        :disabled="!multiSelected.length || !bulkFilled"
+                        :disabled="!multiSelected.length || !bulkFilled || saving"
                         @click="applyBulkAnnotation"
                       >
                         <Icon name="check" /> 应用到 {{ multiSelected.length }} 段

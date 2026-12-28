@@ -12,6 +12,7 @@ import { settings } from './state.js';
 import { isStreamingRegexDeferSupported } from './streamingRegexDefer.js';
 import { applyMessageTripleClickEdit } from './tripleClickEdit.js';
 import { applyWelcomeRecentChatDirectOpenOptimization } from './welcomeRecent.js';
+import { applyWelcomeRecentChatCacheOptimization } from './welcomeRecentCache.js';
 
 function bindChatOptimizationSettings({ saveSettings } = {}) {
     const persistSettings = () => {
@@ -33,6 +34,14 @@ function bindChatOptimizationSettings({ saveSettings } = {}) {
             settings.welcomeRecentChatDirectOpenEnabled = Boolean($(this).prop('checked'));
             persistSettings();
             applyWelcomeRecentChatDirectOpenOptimization();
+        });
+
+    $('#bai_bai_toolkit_welcome_recent_chat_cache_enabled')
+        .prop('checked', settings.welcomeRecentChatCacheEnabled !== false)
+        .on('input', function () {
+            settings.welcomeRecentChatCacheEnabled = Boolean($(this).prop('checked'));
+            persistSettings();
+            applyWelcomeRecentChatCacheOptimization();
         });
 
     $('#bai_bai_toolkit_long_chat_dom_render_optimization_enabled')

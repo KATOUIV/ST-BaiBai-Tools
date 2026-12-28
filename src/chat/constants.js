@@ -21,6 +21,11 @@ const CHAT_DELETE_GENERATION_ACTION_HANDLER_KEY = '__baiBaiToolkitChatDeleteGene
 const MESSAGE_EDIT_BOTTOM_ACTIONS_STATE_KEY = '__baiBaiToolkitMessageEditBottomActions';
 const WELCOME_RECENT_CHAT_DIRECT_OPEN_HANDLER_KEY = '__baiBaiToolkitWelcomeRecentChatDirectOpenHandler';
 const WELCOME_RECENT_CHAT_DIRECT_OPEN_CURRENT_HANDLER_KEY = '__baiBaiToolkitWelcomeRecentChatDirectOpenCurrentHandler';
+const RECENT_CHATS_PATH = '/api/chats/recent';
+const RECENT_CHATS_CACHE_KEY = '__baiBaiToolkitRecentChatsCache';
+const RECENT_CHATS_CACHE_FETCH_KEY = '__baiBaiToolkitRecentChatsCacheFetchPatched';
+const RECENT_CHATS_CACHE_EVENT_KEY = '__baiBaiToolkitRecentChatsCacheEventsBound';
+const RECENT_CHATS_MAX_STORED_EXTRA = 20;
 const MESSAGE_COMPLETION_SCROLL_HANDLER_KEY = '__baiBaiToolkitMessageCompletionScrollHandler';
 const MOBILE_AUTO_KEYBOARD_HANDLER_KEY = '__baiBaiToolkitMobileAutoKeyboardHandler';
 const MOBILE_AUTO_KEYBOARD_FOCUS_PATCH_KEY = '__baiBaiToolkitMobileAutoKeyboardFocusPatched';
@@ -167,6 +172,11 @@ export {
     MOBILE_MESSAGE_EDIT_SCROLL_TOP_PATCH_KEY,
     MOBILE_MESSAGE_EDIT_SELECTOR,
     NATIVE_CHAT_BACKUPS_LIST_URL,
+    RECENT_CHATS_CACHE_EVENT_KEY,
+    RECENT_CHATS_CACHE_FETCH_KEY,
+    RECENT_CHATS_CACHE_KEY,
+    RECENT_CHATS_MAX_STORED_EXTRA,
+    RECENT_CHATS_PATH,
     REDUCE_LOADED_FLOORS_CHAT_PATHS,
     REDUCE_LOADED_FLOORS_FETCH_KEY,
     REDUCE_LOADED_FLOORS_INPUT_IDS,

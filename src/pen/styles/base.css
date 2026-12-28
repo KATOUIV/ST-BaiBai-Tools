@@ -505,6 +505,54 @@
   font-size: 12px;
 }
 
+/* 全文编辑区:隐形镜像层与输入框叠在同一格,由镜像撑高,输入/删行不会触发 height:auto 塌缩导致滚动跳动;
+   内边距、字号、行高与 .bby-para / .bby-para-text 保持一致 */
+.bby-full-edit-wrap {
+  display: grid;
+}
+
+.bby-full-edit-mirror,
+.bby-full-edit-input {
+  grid-area: 1 / 1;
+  width: 100%;
+  margin: 0;
+  padding: 12px 18px;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  font-size: 14px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.bby-full-edit-mirror {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.bby-full-edit-input {
+  display: block;
+  height: 100%;
+  /* 酒馆全局 textarea 有 max-height:90vh,不解除的话长楼层会被截断 */
+  max-height: none;
+  background: transparent;
+  color: var(--bby-ink);
+  cursor: text;
+  resize: none;
+  overflow: hidden;
+}
+
+.bby-full-edit-input:focus {
+  outline: none;
+}
+
+.bby-full-edit-input::placeholder {
+  color: var(--bby-ink-muted);
+}
+
 /* 顶部折叠区:整体要求 / 查找替换,默认收起,不抢段落列表的位置 */
 .bby-work-fold {
   margin: 6px 0 10px;
@@ -624,18 +672,6 @@
   cursor: default;
 }
 
-/* 手动编辑态:段落原位变成输入框,排版与阅读态一致;焦点由左缘色条呼应,不另加边框 */
-.bby-para-edit {
-  display: block;
-  resize: none;
-  overflow: hidden;
-  font-family: inherit;
-}
-
-.bby-para-edit:focus {
-  outline: none;
-}
-
 .bby-para:focus-within::before {
   background: var(--bby-accent);
 }
@@ -729,15 +765,49 @@
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 28px;
+  gap: 6px;
+  padding: 8px 28px;
   border-top: 1px solid var(--bby-line);
   background: var(--bby-surface-2);
 }
 
-/* 吸底空间有限:输入框压矮,需要长文时仍可手动拉高 */
+/* 顶部状态与快捷要求合并一行,减少纵向占位 */
+.bby-bulk-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.bby-bulk-status {
+  flex: 0 0 auto;
+  color: var(--bby-ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bby-bulk-top .bby-phrase-chosen {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.bby-bulk-top .bby-chip-add {
+  margin-left: auto;
+}
+
+.bby-bulk-top .bby-chip-picked,
+.bby-bulk-top .bby-chip-add {
+  padding: 4px 8px;
+}
+
+/* 吸底空间有限:输入框压矮到单行起跳,需要长文时仍可手动拉高 */
 .bby-bulk-note {
-  min-height: 44px;
+  min-height: 34px;
+  padding: 6px 10px;
+  line-height: 1.5;
 }
 
 /* —— 表单原子(与柏宝书同源)—— */
@@ -1124,13 +1194,15 @@
   transform: translateY(6px);
 }
 
-.bby-action-buttons {
+.bby-action-buttons,
+.bby-multi-quick-actions {
   display: flex;
   gap: 8px;
 }
 
 /* 底栏按钮:主行动区,给足点击区但不压过文档区 */
-.bby-action-buttons .bby-button {
+.bby-action-buttons .bby-button,
+.bby-multi-quick-actions .bby-button {
   height: 32px;
   padding: 0 14px;
   font-size: 13px;
@@ -2316,6 +2388,7 @@
   box-shadow: var(--bby-shadow);
   transform: translateX(-50%);
   font-size: 12px;
+  pointer-events: none;
 }
 
 .bby-mobile-grabber,
@@ -2526,13 +2599,37 @@
     font-size: 13px;
   }
 
+  .bby-full-edit-mirror,
+  .bby-full-edit-input {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
   .bby-action-bar {
-    gap: 10px;
-    padding: 10px 14px;
+    gap: 8px;
+    padding: 8px 14px;
+  }
+
+  .bby-action-buttons,
+  .bby-multi-quick-actions {
+    gap: 6px;
+  }
+
+  .bby-action-buttons .bby-button,
+  .bby-multi-quick-actions .bby-button {
+    gap: 4px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .bby-bulk-editor {
-    padding: 8px 14px;
+    padding: 6px 14px;
+  }
+
+  /* 移动端底部有底栏与底部导航栏,把轻提示抬到上方,避免被底栏/手指挡住看不见 */
+  .bby-toast {
+    bottom: auto;
+    top: 72px;
   }
 
   /* 窄屏:渠道按钮占满剩余宽度,整行可点;名称按剩余空间截断 */

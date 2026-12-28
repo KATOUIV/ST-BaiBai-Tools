@@ -55,6 +55,12 @@
                                     class="checkbox">
                                 <span>主页进入聊天优化</span>
                             </label>
+                            <label class="checkbox_label" for="bai_bai_toolkit_welcome_recent_chat_cache_enabled"
+                                title="在前端缓存最近聊天列表，并在发消息、编辑、重命名、删除、置顶等操作时同步更新缓存；关闭聊天返回主页时直接渲染，不再重复向后端请求最近聊天列表。">
+                                <input id="bai_bai_toolkit_welcome_recent_chat_cache_enabled" type="checkbox"
+                                    class="checkbox">
+                                <span>返回主页最近聊天缓存</span>
+                            </label>
                             <label class="checkbox_label"
                                 for="bai_bai_toolkit_long_chat_dom_render_optimization_enabled"
                                 title="长聊天进入后自动滚到底部，并在当前聊天 DOM 文本量较大时为楼层启用 content-visibility 和缓存占位高度，减少屏幕外楼层重排绘制。">
@@ -277,6 +283,13 @@
                                 <span>头像缩略图懒加载</span>
                             </label>
 
+                            <label class="checkbox_label" for="bai_bai_toolkit_top_nav_drawer_optimization_enabled"
+                                title="优化顶部导航栏全部页面（预设、API、格式化、世界书、用户设置、背景、扩展、人设、角色列表等）及输入框左侧底部菜单（选项、扩展魔杖）：跳过主题锁高或 height: auto 导致的 250ms 关闭假死，将酒馆原版逐帧重排的 height 伸缩与 jQuery 主线程 fadeIn/fadeOut 替换为轻量纯 GPU 淡入与干脆收起（自带自定义动画的主题完整保留原有动效），修复渐变顶栏图标失焦闪烁；同时为角色列表按视口动态仅排版首屏可见卡片、消除打开时强制同步重排与收藏栏重复重建，并为背景图列表启用离屏跳过渲染。">
+                                <input id="bai_bai_toolkit_top_nav_drawer_optimization_enabled" type="checkbox"
+                                    class="checkbox">
+                                <span>抽屉菜单优化</span>
+                            </label>
+
                             <div class="bai_bai_toolkit_perf_trace flex-container flexFlowColumn"
                                 style="display: none !important;" aria-hidden="true"
                                 style="gap: 6px; padding: 6px 5px;">
@@ -335,6 +348,20 @@
                                             <span>说明</span>
                                         </div>
                                     </div>
+                                </div>
+                                <div class="flex-container flexFlowColumn"
+                                    style="gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--SmartThemeBorderColor);">
+                                    <div class="flex-container justifySpaceBetween alignItemCenter" style="gap: 8px;">
+                                        <span style="font-size: 0.9em; opacity: 0.85;">由柏宝库自动处理补丁并更新酒馆本体</span>
+                                        <div id="bai_bai_toolkit_st_update_button"
+                                            class="menu_button menu_button_icon" style="flex-shrink: 0;"
+                                            title="检查并更新酒馆本体（自动清理柏宝库补丁，更新后重新应用）">
+                                            <i class="fa-solid fa-cloud-arrow-down"></i>
+                                            <span>更新酒馆</span>
+                                        </div>
+                                    </div>
+                                    <small id="bai_bai_toolkit_st_update_status"
+                                        style="display: none; opacity: 0.8; overflow-wrap: anywhere;"></small>
                                 </div>
                             </div>
                             <label class="checkbox_label" for="bai_bai_toolkit_baibaoku_settings_acceleration_enabled"
@@ -577,6 +604,12 @@
                             <input id="bai_bai_toolkit_preset_auto_save_after_prompt_edit_enabled" type="checkbox"
                                 class="checkbox">
                             <span>保存条目后自动保存预设</span>
+                        </label>
+                        <label class="checkbox_label" for="bai_bai_toolkit_world_char_quick_link_enabled"
+                            title="新建世界书时自动询问是否创建同名角色卡并绑定为主要世界书；创建角色卡时自动询问是否创建同名世界书并绑定为主要世界书。同时在世界书操作栏与角色卡操作区添加一键创建/绑定同名角色卡或世界书按钮。">
+                            <input id="bai_bai_toolkit_world_char_quick_link_enabled" type="checkbox"
+                                class="checkbox">
+                            <span>世界书与角色卡同名快捷创建绑定</span>
                         </label>
                     </div>
                 </div>

@@ -27,8 +27,10 @@ const defaultSettings = {
     presetBackupAutoCleanupEnabled: true,
     presetBackupKeepCount: 200,
     characterListAvatarLazyLoadEnabled: true,
+    topNavDrawerOptimizationEnabled: true,
     fastChatListEnabled: true,
     welcomeRecentChatDirectOpenEnabled: true,
+    welcomeRecentChatCacheEnabled: true,
     saveRequestGzipEnabled: true,
     translateMessageUpdatedOptimizationEnabled: true,
     longChatDomRenderOptimizationEnabled: true,
@@ -69,6 +71,7 @@ const defaultSettings = {
     generateRetryMaxRetries: 3,
     generateBlacklistRetryEnabled: false,
     generateBlacklistRetryText: '',
+    worldCharQuickLinkEnabled: true,
 };
 const linkedPresetOptimizationSettingKeys = [
     'presetScrollOptimizationEnabled',
@@ -86,6 +89,7 @@ const legacySettingsKeys = [
     'mobileChatEntryKeyboardSuppressionEnabled',
     'fastSettingsBootstrapEnabled',
     'fastCharacterListEnabled',
+    'characterListOpenOptimizationEnabled',
 ];
 const settings = { ...defaultSettings };
 const extensionState = getExtensionState();
@@ -130,6 +134,13 @@ function initializeSettings() {
         && typeof extension_settings[SETTINGS_KEY].fastSettingsBootstrapEnabled === 'boolean'
     ) {
         extension_settings[SETTINGS_KEY].baibaokuSettingsAccelerationEnabled = extension_settings[SETTINGS_KEY].fastSettingsBootstrapEnabled;
+    }
+
+    if (
+        typeof extension_settings[SETTINGS_KEY].topNavDrawerOptimizationEnabled !== 'boolean'
+        && typeof extension_settings[SETTINGS_KEY].characterListOpenOptimizationEnabled === 'boolean'
+    ) {
+        extension_settings[SETTINGS_KEY].topNavDrawerOptimizationEnabled = extension_settings[SETTINGS_KEY].characterListOpenOptimizationEnabled;
     }
 
     if (extension_settings[SETTINGS_KEY].progressiveChatLoadingEnabled === true) {

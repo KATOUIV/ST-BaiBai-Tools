@@ -11,6 +11,7 @@ const BAIBAOKU_EARLY_BRIDGE_KEY = '__baibaokuEarlyBridge';
 const LAZY_THEME_CHANGE_GUARD_KEY = '__baiBaiToolkitLazyThemeChangeGuard';
 const RELOAD_GREETING_GUARD_KEY = '__baiBaiToolkitReloadGuard';
 const BAIBAOKU_STATUS_URL = '/api/plugins/baibaoku/v1/status';
+const BAIBAOKU_ST_UPDATER_URL = '/api/plugins/baibaoku/v1/st-updater';
 const BAIBAOKU_FAST_CONFIG_URL = '/api/plugins/baibaoku/v1/fast-config';
 const BAIBAOKU_FAST_CHAT_GET_URL = '/api/plugins/baibaoku/v1/chats/fast-get';
 const BAIBAOKU_THEME_GET_URL = '/api/plugins/baibaoku/v1/themes/get';
@@ -174,6 +175,29 @@ const REGEX_VUE_MANAGER_ROOT_ID = 'bai_bai_toolkit_regex_vue_manager_root';
 const REGEX_VUE_MANAGER_STYLE_ID = 'bai_bai_toolkit_regex_vue_manager_style';
 const CHARACTER_LIST_AVATAR_LAZY_LOAD_KEY = '__baiBaiToolkitCharacterListAvatarLazyLoad';
 const CHARACTER_LIST_AVATAR_LAZY_LOAD_STYLE_ID = 'bai_bai_toolkit_character_list_avatar_lazy_load_style';
+const CHARACTER_LIST_OPEN_OPTIMIZATION_KEY = '__baiBaiToolkitCharacterListOpenOptimization';
+const CHARACTER_LIST_OPEN_OPTIMIZATION_STYLE_ID = 'bai_bai_toolkit_character_list_open_optimization_style';
+const CHARACTER_LIST_OPEN_DEFERRED_ATTR = 'data-bbt-char-list-deferred';
+const CHARACTER_LIST_DRAWER_SELECTOR = '#right-nav-panel';
+const CHARACTER_LIST_HOTSWAP_SELECTOR = '#right-nav-panel .hotswap';
+const CHARACTER_LIST_ITEM_SELECTOR = '.character_select, .group_select, .bogus_folder_select';
+const TOP_NAV_DRAWER_OPTIMIZATION_KEY = '__baiBaiToolkitTopNavDrawerOptimization';
+const TOP_NAV_DRAWER_OPTIMIZATION_STYLE_ID = 'bai_bai_toolkit_top_nav_drawer_optimization_style';
+const TOP_NAV_DRAWER_MOTION_MODE_ATTR = 'data-bbt-drawer-motion';
+const TOP_NAV_DRAWER_MOTION_MODE_NO_STALL = 'no-stall';
+const TOP_NAV_DRAWER_MOTION_MODE_GPU_ENTER = 'gpu-enter';
+const TOP_NAV_ICON_FIX_CLIP_TRANSITION_ATTR = 'data-bbt-icon-fix-clip-transition';
+const TOP_NAV_HOLDER_SELECTOR = '#top-settings-holder';
+const TOP_NAV_DRAWER_SELECTOR = '#top-settings-holder > .drawer > .drawer-content';
+const TOP_NAV_ICON_SELECTOR = '#top-settings-holder > .drawer > .drawer-toggle .drawer-icon';
+const TOP_NAV_BACKGROUND_ITEM_SELECTOR = '#bg_menu_content .bg_example, #bg_custom_content .bg_example';
+const BOTTOM_POPUP_MENU_IDS = ['options', 'extensionsMenu'];
+const BOTTOM_POPUP_MENU_SELECTOR = '#options, #extensionsMenu';
+const BOTTOM_POPUP_MENU_OPEN_ATTR = 'data-bbt-bottom-popup-open';
+const WORLD_CHAR_LINK_KEY = '__baiBaiToolkitWorldCharLink';
+const WORLD_CHAR_LINK_FETCH_KEY = '__baiBaiToolkitWorldCharLinkFetchHook';
+const WORLD_CREATE_LINK_CHAR_BUTTON_ID = 'bai_bai_toolkit_world_create_link_char_btn';
+const CHAR_CREATE_LINK_WORLD_BUTTON_ID = 'bai_bai_toolkit_char_create_link_world_btn';
 const REGEX_UNGROUPED_GROUP_ID = '__ungrouped';
 const REGEX_PENDING_ASSIGNMENT_GROUP_ID = '__pending_assignment';
 const REGEX_PRESET_GROUP_EXTENSION_PATH = 'baibaiToolkit.regexGroups';
@@ -357,6 +381,7 @@ export {
     BAIBAOKU_SAVE_GENERATE_URL,
     BAIBAOKU_STATUS_TIMEOUT_MS,
     BAIBAOKU_STATUS_URL,
+    BAIBAOKU_ST_UPDATER_URL,
     BAIBAOKU_THEME_COLOR_BINDINGS,
     BAIBAOKU_THEME_GET_URL,
     BAIBAOKU_THEME_LOADING_FIXED_CLASS,
@@ -365,15 +390,25 @@ export {
     BAIBAOKU_THEME_LOADING_SPINNER_CLASS,
     BAIBAOKU_THEME_LOADING_STYLE_ID,
     BAIBAOKU_THEME_POWER_USER_KEYS,
+    BOTTOM_POPUP_MENU_IDS,
+    BOTTOM_POPUP_MENU_OPEN_ATTR,
+    BOTTOM_POPUP_MENU_SELECTOR,
+    CHAR_CREATE_LINK_WORLD_BUTTON_ID,
     CHARACTER_LIST_AVATAR_LAZY_LOAD_KEY,
     CHARACTER_LIST_AVATAR_LAZY_LOAD_STYLE_ID,
     CHARACTER_LIST_AVATAR_SELECTOR,
+    CHARACTER_LIST_DRAWER_SELECTOR,
+    CHARACTER_LIST_HOTSWAP_SELECTOR,
+    CHARACTER_LIST_ITEM_SELECTOR,
     CHARACTER_LIST_LAZY_AVATAR_LOADED_CLASS,
     CHARACTER_LIST_LAZY_AVATAR_PENDING_CLASS,
     CHARACTER_LIST_LAZY_AVATAR_PLACEHOLDER_SRC,
     CHARACTER_LIST_LAZY_AVATAR_ROOT_MARGIN,
     CHARACTER_LIST_LAZY_AVATAR_SHELL_CLASS,
     CHARACTER_LIST_LAZY_AVATAR_SRC_DATASET_KEY,
+    CHARACTER_LIST_OPEN_DEFERRED_ATTR,
+    CHARACTER_LIST_OPEN_OPTIMIZATION_KEY,
+    CHARACTER_LIST_OPEN_OPTIMIZATION_STYLE_ID,
     CHARACTER_LIST_SELECTOR,
     CHARACTER_SEARCH_OPTIMIZATION_KEY,
     CURRENT_VERSION,
@@ -526,7 +561,20 @@ export {
     THEME_MANAGER_PANEL_SELECTOR,
     THEME_MANAGER_THEME_ITEM_SELECTOR,
     THEME_SAVE_PATH,
+    TOP_NAV_BACKGROUND_ITEM_SELECTOR,
+    TOP_NAV_DRAWER_MOTION_MODE_ATTR,
+    TOP_NAV_DRAWER_MOTION_MODE_GPU_ENTER,
+    TOP_NAV_DRAWER_MOTION_MODE_NO_STALL,
+    TOP_NAV_DRAWER_OPTIMIZATION_KEY,
+    TOP_NAV_DRAWER_OPTIMIZATION_STYLE_ID,
+    TOP_NAV_DRAWER_SELECTOR,
+    TOP_NAV_HOLDER_SELECTOR,
+    TOP_NAV_ICON_FIX_CLIP_TRANSITION_ATTR,
+    TOP_NAV_ICON_SELECTOR,
     TRANSLATE_MESSAGE_UPDATED_OPTIMIZATION_KEY,
     WELCOME_RECENT_CHAT_AVATAR_SELECTOR,
     WELCOME_RECENT_CHAT_SELECTOR,
+    WORLD_CHAR_LINK_FETCH_KEY,
+    WORLD_CHAR_LINK_KEY,
+    WORLD_CREATE_LINK_CHAR_BUTTON_ID,
 };

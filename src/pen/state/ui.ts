@@ -72,6 +72,55 @@ export function applyParagraphReplacements(
   return output.trim() ? output : '';
 }
 
+/**
+ * 按原文提取指定段落号的片段用于复制：按楼层出现顺序排列（无视点选顺序），
+ * 连续选中的段落保留原文之间的换行/空行（比如双换行），非连续选中段之间按 `\n\n` 分隔。
+ */
+export function extractSelectedParagraphs(
+  originalText: string,
+  selectedIds: readonly number[],
+): string {
+  const selected = new Set(selectedIds);
+  if (!selected.size) return '';
+
+  const parts = originalText.split(/(\r\n|\n|\r)/);
+  let paragraph = 0;
+  let lastSelectedId = -1;
+  let between = '';
+  let output = '';
+
+  for (let index = 0; index < parts.length; index += 2) {
+    const line = parts[index] ?? '';
+    const lineEnding = parts[index + 1] ?? '';
+
+    if (!line.trim()) {
+      if (lastSelectedId !== -1) {
+        between += line + lineEnding;
+      }
+      continue;
+    }
+
+    paragraph += 1;
+    if (!selected.has(paragraph)) {
+      if (lastSelectedId !== -1) between = '';
+      continue;
+    }
+
+    if (lastSelectedId === -1) {
+      output = line;
+    } else if (paragraph === lastSelectedId + 1) {
+      output += (between || '\n') + line;
+    } else {
+      output += `\n\n${line}`;
+    }
+
+    lastSelectedId = paragraph;
+    between = lineEnding;
+  }
+
+  return output;
+}
+
 export const ui = reactive({
   open: false,
   page: 'workspace' as AppPage,

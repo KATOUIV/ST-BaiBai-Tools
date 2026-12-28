@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyParagraphReplacements, splitParagraphs } from '@pen/state/ui';
+import {
+  applyParagraphReplacements,
+  extractSelectedParagraphs,
+  splitParagraphs,
+} from '@pen/state/ui';
 
 describe('line-based paragraph handling', () => {
   it('treats every non-empty line as a paragraph', () => {
@@ -26,5 +30,16 @@ describe('line-based paragraph handling', () => {
     expect(applyParagraphReplacements('第一行\n第二行\n第三行', replacements)).toBe(
       '第一行\n第三行',
     );
+  });
+
+  it('extracts selected paragraphs preserving original line breaks for contiguous blocks', () => {
+    const source = '第一行\n\n第二行\n第三行\r\n\r\n  第四行';
+
+    // 连续选中的段落保留原文之间的空行与单换行
+    expect(extractSelectedParagraphs(source, [3, 1, 2])).toBe('第一行\n\n第二行\n第三行');
+    // 跨过未选段落时按段落双换行分隔，且顺序按原文而非点击顺序
+    expect(extractSelectedParagraphs(source, [4, 1])).toBe('第一行\n\n  第四行');
+    expect(extractSelectedParagraphs(source, [4, 3])).toBe('第三行\r\n\r\n  第四行');
+    expect(extractSelectedParagraphs(source, [])).toBe('');
   });
 });

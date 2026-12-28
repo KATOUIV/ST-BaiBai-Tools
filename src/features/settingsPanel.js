@@ -7,7 +7,8 @@ import * as worldInfoPageOptimization from '../worldinfo/index.js';
 import { renderExtensionTemplateAsync } from '@sillytavern/scripts/extensions';
 import { setBaibaokuCharacterListAccelerationEnabled, setBaibaokuChatKeyboardScanReductionEnabled, setBaibaokuExtensionManifestBundleEnabled, setBaibaokuLazyThemeLoadingEnabled, setBaibaokuProgressiveChatLoadingEnabled, setBaibaokuRecentChatListAccelerationEnabled, setBaibaokuSettingsAccelerationEnabled, setBaibaokuTokenizerBulkCountEnabled } from './backendToggles.js';
 import { applyBaibaokuPanelLocalState, initializeBaibaokuPanel } from './baibaokuPanel.js';
-import { applyCharacterListAvatarLazyLoadOptimization, applyCharacterSearchInputOptimization } from './characterList.js';
+import { initializeStUpdaterPanel } from './stUpdater.js';
+import { applyCharacterListAvatarLazyLoadOptimization, applyCharacterListOpenOptimization, applyCharacterSearchInputOptimization } from './characterList.js';
 import { LOG_PREFIX } from './constants.js';
 import { applyCustomCssInputOptimization } from './customCss.js';
 import { applyDescriptionCodeMirrorEditorOptimization } from './descEditor.js';
@@ -21,7 +22,9 @@ import { applyRegexQuickOperationOptimization } from './regexQuickOps.js';
 import { isChatLossMitigationSupported } from './reloadGuard.js';
 import { MODULE_NAME, extensionState, saveExtensionSettings, settings } from './state.js';
 import { applyBaibaokuLazyThemeLoadingOptimization } from './theme.js';
+import { applyTopNavDrawerOptimization } from './topNavDrawers.js';
 import { initializeUpdateUI, queueExtensionUpdatePrompt } from './updateCheck.js';
+import { applyWorldCharQuickLink } from './worldCharLink.js';
 
 async function loadVersionedSettingsTemplate() {
     if (typeof settingsTemplateHtml === 'string' && settingsTemplateHtml.length > 0) {
@@ -79,6 +82,7 @@ async function renderSettingsPanel() {
 
     initializeUpdateUI(container);
     initializeBaibaokuPanel(container);
+    initializeStUpdaterPanel(container);
     initializeExtensionInstallOptimization(container);
 
     $('#bai_bai_toolkit_update_prompt_on_available_enabled')
@@ -355,6 +359,23 @@ async function renderSettingsPanel() {
             applyCharacterListAvatarLazyLoadOptimization();
         });
 
+    $('#bai_bai_toolkit_top_nav_drawer_optimization_enabled')
+        .prop('checked', settings.topNavDrawerOptimizationEnabled)
+        .on('input', function () {
+            settings.topNavDrawerOptimizationEnabled = Boolean($(this).prop('checked'));
+            saveExtensionSettings();
+            applyTopNavDrawerOptimization();
+            applyCharacterListOpenOptimization();
+        });
+
+    $('#bai_bai_toolkit_world_char_quick_link_enabled')
+        .prop('checked', settings.worldCharQuickLinkEnabled)
+        .on('input', function () {
+            settings.worldCharQuickLinkEnabled = Boolean($(this).prop('checked'));
+            saveExtensionSettings();
+            applyWorldCharQuickLink();
+        });
+
     chatOptimizations.bindChatOptimizationSettings({ saveSettings: saveExtensionSettings });
     bindGenerateRetrySettings({ saveSettings: saveExtensionSettings });
     bindFloorManagerSettings();
@@ -423,6 +444,9 @@ function applyFeatureSettings() {
     worldInfoPageOptimization.applyWorldInfoListOptimization();
     applyCharacterSearchInputOptimization();
     applyCharacterListAvatarLazyLoadOptimization();
+    applyTopNavDrawerOptimization();
+    applyCharacterListOpenOptimization();
+    applyWorldCharQuickLink();
     applyFastChatGetOptimization();
     applyDescriptionCodeMirrorEditorOptimization();
     applyCustomCssInputOptimization();
@@ -438,6 +462,7 @@ function applyFeatureSettings() {
     presetOptimizations.applyPresetSaveOptimization();
     applyRegexQuickOperationOptimization();
     chatOptimizations.applyWelcomeRecentChatDirectOpenOptimization();
+    chatOptimizations.applyWelcomeRecentChatCacheOptimization();
     chatOptimizations.applyChatDeleteEditFlowOptimization();
     applyTranslateMessageUpdatedOptimization();
     chatOptimizations.applyReduceLoadedFloors();

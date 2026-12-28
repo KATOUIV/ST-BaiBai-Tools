@@ -72,6 +72,9 @@ installGenerateBlacklistRetry();
 installExtensionUpdateDiagnosticsFetchHook();
 // 必须包在诊断钩子外层:任务 id 头要加在请求上,诊断钩子再按响应里的柏宝库标记跳过。
 installExtensionOpsFetchHook();
+// 安装在最外层(包含 save-generate 外层):既能在跳过重复写盘的 /api/chats/save 请求前同步缓存,
+// 也能先于下层钩子命中最近聊天缓存。
+chatOptimizations.installWelcomeRecentChatCacheFetchHook();
 installReloadGreetingGuard();
 installPageRestoreSelectionGuard();
 chatOptimizations.observeChatManagementPopupCleanup();

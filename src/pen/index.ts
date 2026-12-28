@@ -15,9 +15,46 @@ import { createApp, watch, type App as VueApp } from 'vue';
 
 // 与独立版同名:二者由 floorManager 保证不会同时运行
 const HOST_ID = 'bby-app-host';
+const PRELOAD_STYLE_ID = 'bby-pen-css-preload';
 
 let started = false;
 let app: VueApp | null = null;
+let cachedCssText: string | null = null;
+let cssPrefetchPromise: Promise<string | null> | null = null;
+
+function getStylesheetUrl(): string {
+  return versionedAssetUrl('./index.css', import.meta.url);
+}
+
+/**
+ * 尽早预热 dist/index.css：
+ * 1. 向 head 挂 preload 提示浏览器尽早拉取；
+ * 2. 异步 fetch 缓存纯文本，首次打开挂载 Shadow DOM 时可直接同步塞 <style>，
+ *    彻底省去 Shadow DOM 内 <link> 重新加载导致的无样式文字闪烁（FOUC）。
+ */
+function preloadStylesheet(): Promise<string | null> {
+  if (cachedCssText !== null) return Promise.resolve(cachedCssText);
+  if (cssPrefetchPromise) return cssPrefetchPromise;
+
+  const url = getStylesheetUrl();
+  if (document.head && !document.getElementById(PRELOAD_STYLE_ID)) {
+    const preload = document.createElement('link');
+    preload.id = PRELOAD_STYLE_ID;
+    preload.rel = 'preload';
+    preload.as = 'style';
+    preload.href = url;
+    document.head.appendChild(preload);
+  }
+
+  cssPrefetchPromise = fetch(url)
+    .then(response => (response.ok ? response.text() : null))
+    .then(text => {
+      if (text) cachedCssText = text;
+      return cachedCssText;
+    })
+    .catch(() => null);
+  return cssPrefetchPromise;
+}
 
 function ensureMounted(): void {
   if (app) return;
@@ -33,12 +70,30 @@ function ensureMounted(): void {
   shadow.textContent = '';
   guardEditableArrowKeys(shadow);
 
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = versionedAssetUrl('./index.css', import.meta.url);
-  shadow.appendChild(link);
-
   const container = document.createElement('div');
+
+  if (cachedCssText !== null) {
+    // 样式已在内存中：同步注入 <style>，挂载第一帧就有完整样式，零闪烁
+    const style = document.createElement('style');
+    style.textContent = cachedCssText;
+    shadow.appendChild(style);
+  } else {
+    // 极端情况（用户刚进页面就秒点打开，预拉还没回来）：先隐藏容器等 <link> 就绪再亮出，
+    // 防止在 Shadow Root 中闪出整页未排版纯文本
+    container.style.display = 'none';
+    const reveal = () => {
+      container.style.removeProperty('display');
+    };
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = getStylesheetUrl();
+    link.addEventListener('load', reveal, { once: true });
+    link.addEventListener('error', reveal, { once: true });
+    shadow.appendChild(link);
+    // 兜底：避免某些环境下 load 不触发导致永久隐藏
+    window.setTimeout(reveal, 1500);
+  }
+
   shadow.appendChild(container);
   app = createApp(App);
   app.mount(container);
@@ -48,6 +103,7 @@ export function startPen(): void {
   if (started) return;
   started = true;
   bindEditButtons();
+  void preloadStylesheet();
   void Promise.all([initializeSharedChannels(), initializePenSettings()]).then(syncMount);
 }
 
@@ -59,6 +115,7 @@ export function stopPen(): void {
   app?.unmount();
   app = null;
   document.getElementById(HOST_ID)?.remove();
+  document.getElementById(PRELOAD_STYLE_ID)?.remove();
 }
 
 export function openPenWindow(): void {

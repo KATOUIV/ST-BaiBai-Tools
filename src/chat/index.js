@@ -12,3 +12,4 @@ export { applyStreamingRegexDefer } from './streamingRegexDefer.js';
 export { applyMessageTripleClickEdit } from './tripleClickEdit.js';
 export { calculateVisibleMessageTextStats, getLongChatDomRenderSnapshot } from './util.js';
 export { applyWelcomeRecentChatDirectOpenOptimization } from './welcomeRecent.js';
+export { applyWelcomeRecentChatCacheOptimization, installWelcomeRecentChatCacheFetchHook, invalidateRecentChatsCache } from './welcomeRecentCache.js';

@@ -9,7 +9,7 @@
 import type { QuickPhrase } from '@pen/api/settings';
 import Icon from '@pen/components/Icon.vue';
 import ModalMask from '@pen/components/ModalMask.vue';
-import { computed, nextTick, ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps<{
   /** 已选短语 id */
@@ -22,7 +22,6 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: number[]): void }>();
 
 const pickerOpen = ref(false);
 const query = ref('');
-const searchInput = ref<HTMLInputElement | null>(null);
 
 // 按传入顺序保留已选(即 favorite 优先),而非按点选先后,列表观感稳定
 const selectedPhrases = computed(() =>
@@ -54,11 +53,9 @@ function remove(id: number): void {
   emit('update:modelValue', props.modelValue.filter(item => item !== id));
 }
 
-async function openPicker(): Promise<void> {
+function openPicker(): void {
   query.value = '';
   pickerOpen.value = true;
-  await nextTick();
-  searchInput.value?.focus();
 }
 
 function closePicker(): void {
@@ -96,7 +93,6 @@ function closePicker(): void {
       <div class="bby-phrase-search">
         <Icon name="search" />
         <input
-          ref="searchInput"
           v-model="query"
           class="bby-input"
           type="text"
