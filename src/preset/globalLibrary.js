@@ -727,7 +727,7 @@ function loadBaiBaoKuBridgeScript() {
         };
         const script = document.createElement('script');
 
-        script.src = '/api/plugins/baibaoku/v1/client.js';
+        script.src = globalThis.__baibaokuStaticAssets?.clientJsUrl || '/api/plugins/baibaoku/v1/client.js';
         script.async = true;
         script.dataset.baiBaiToolkitBaibaokuClient = 'true';
         script.addEventListener('load', () => {
