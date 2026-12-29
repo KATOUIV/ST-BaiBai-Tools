@@ -96,64 +96,90 @@ function installSaveGenerateFetchHook() {
         isEnabled: () => settings.saveGenerateEnabled === true,
     };
 
-    state.wrappedFetch = async function baiBaiToolkitSaveGenerateFetch(input, init) {
+    state.wrappedFetch = function baiBaiToolkitSaveGenerateFetch(input, init) {
+        let pathname = '';
+        if (getFetchRequestMethod(input, init) === 'POST') {
+            const rawUrl = getFetchRequestUrl(input);
+            if (rawUrl) {
+                try {
+                    const parsedUrl = new URL(rawUrl, location.href);
+                    if (parsedUrl.origin === location.origin) {
+                        pathname = parsedUrl.pathname;
+                    }
+                } catch {
+                    pathname = '';
+                }
+            }
+        }
+        // Fast synchronous pass-through for unrelated requests preserves caller stack
+        // traces for downstream fetch hooks (e.g. baibaoku early bridge).
+        if (pathname !== SAVE_GENERATE_SAVE_PATH && pathname !== SAVE_GENERATE_PATH) {
+            if (!state.isEnabled()) {
+                clearSaveGenerateIntent(state);
+            }
+            return state.originalFetch(input, init);
+        }
+        return handleSaveGenerateFetch(state, input, init);
+    };
+
+    async function handleSaveGenerateFetch(currentState, input, init) {
         let localRequestGuard = null;
         let generationDispatched = false;
         try {
-            const skippedSaveResponse = await maybeHandleSaveGenerateSaveRequest(state, input, init);
+            const skippedSaveResponse = await maybeHandleSaveGenerateSaveRequest(currentState, input, init);
             if (skippedSaveResponse) {
                 return skippedSaveResponse;
             }
 
-            if (!state.isEnabled()) {
-                clearSaveGenerateIntent(state);
-                return state.originalFetch(input, init);
+            if (!currentState.isEnabled()) {
+                clearSaveGenerateIntent(currentState);
+                return currentState.originalFetch(input, init);
             }
 
-            const requestInfo = await getSaveGenerateRequestInfo(state, input, init);
+            const requestInfo = await getSaveGenerateRequestInfo(currentState, input, init);
             if (!requestInfo) {
-                return state.originalFetch(input, init);
+                return currentState.originalFetch(input, init);
             }
 
-            localRequestGuard = markSaveGenerateLocalRequestGuard(state, requestInfo.save?.chatId);
+            localRequestGuard = markSaveGenerateLocalRequestGuard(currentState, requestInfo.save?.chatId);
 
-            if (!await isSaveGenerateBackendAvailable(state)) {
+            if (!await isSaveGenerateBackendAvailable(currentState)) {
                 generationDispatched = true;
-                const response = await state.originalFetch(input, init);
-                return guardSaveGenerateResponseUntilBodyDone(state, localRequestGuard, response);
+                const response = await currentState.originalFetch(input, init);
+                return guardSaveGenerateResponseUntilBodyDone(currentState, localRequestGuard, response);
             }
 
-            if (getCompleteResponseToolName(requestInfo.body) && state.backendSupportsCompleteResponseTool !== true) {
+            if (getCompleteResponseToolName(requestInfo.body) && currentState.backendSupportsCompleteResponseTool !== true) {
                 generationDispatched = true;
-                const response = await state.originalFetch(input, init);
-                return guardSaveGenerateResponseUntilBodyDone(state, localRequestGuard, response);
+                const response = await currentState.originalFetch(input, init);
+                return guardSaveGenerateResponseUntilBodyDone(currentState, localRequestGuard, response);
             }
 
-            const recoveryBlockResponse = await maybeBlockSaveGenerateRequestForRecovery(state, requestInfo);
+            const recoveryBlockResponse = await maybeBlockSaveGenerateRequestForRecovery(currentState, requestInfo);
             if (recoveryBlockResponse) {
-                return guardSaveGenerateResponseUntilBodyDone(state, localRequestGuard, recoveryBlockResponse);
+                return guardSaveGenerateResponseUntilBodyDone(currentState, localRequestGuard, recoveryBlockResponse);
             }
 
             generationDispatched = true;
-            const response = await fetchSaveGenerate(state, requestInfo, input, init);
-            return guardSaveGenerateResponseUntilBodyDone(state, localRequestGuard, response);
+            const response = await fetchSaveGenerate(currentState, requestInfo, input, init);
+            return guardSaveGenerateResponseUntilBodyDone(currentState, localRequestGuard, response);
         } catch (error) {
             // A lost response does not mean the backend job stopped. Never create
             // a duplicate generation; only pre-dispatch failures may fall back.
             if (generationDispatched) {
-                clearSaveGenerateLocalRequestGuard(state, localRequestGuard);
+                clearSaveGenerateLocalRequestGuard(currentState, localRequestGuard);
                 throw error;
             }
             console.warn(`${LOG_PREFIX} [后台接管] save-generate path failed; falling back to native fetch`, error);
             try {
-                const response = await state.originalFetch(input, init);
-                return guardSaveGenerateResponseUntilBodyDone(state, localRequestGuard, response);
+                const response = await currentState.originalFetch(input, init);
+                return guardSaveGenerateResponseUntilBodyDone(currentState, localRequestGuard, response);
             } catch (fallbackError) {
-                clearSaveGenerateLocalRequestGuard(state, localRequestGuard);
+                clearSaveGenerateLocalRequestGuard(currentState, localRequestGuard);
                 throw fallbackError;
             }
         }
-    };
+    }
 
     state.wrappedFetch[SAVE_GENERATE_FETCH_KEY] = true;
     globalThis[SAVE_GENERATE_FETCH_KEY] = state;

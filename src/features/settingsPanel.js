@@ -5,7 +5,7 @@ import { bindPresetBackupRetentionSettings } from '../preset/backupRetention.js'
 import settingsTemplateHtml from '../settings.html?raw';
 import * as worldInfoPageOptimization from '../worldinfo/index.js';
 import { renderExtensionTemplateAsync } from '@sillytavern/scripts/extensions';
-import { setBaibaokuCharacterListAccelerationEnabled, setBaibaokuChatKeyboardScanReductionEnabled, setBaibaokuExtensionManifestBundleEnabled, setBaibaokuLazyThemeLoadingEnabled, setBaibaokuProgressiveChatLoadingEnabled, setBaibaokuRecentChatListAccelerationEnabled, setBaibaokuSettingsAccelerationEnabled, setBaibaokuTokenizerBulkCountEnabled } from './backendToggles.js';
+import { setBaibaokuCharacterListAccelerationEnabled, setBaibaokuChatKeyboardScanReductionEnabled, setBaibaokuExtensionManifestBundleEnabled, setBaibaokuLazyThemeLoadingEnabled, setBaibaokuProgressiveChatLoadingEnabled, setBaibaokuRecentChatListAccelerationEnabled, setBaibaokuSettingsAccelerationEnabled, setBaibaokuStaticAssetsAccelerationEnabled, setBaibaokuTokenizerBulkCountEnabled } from './backendToggles.js';
 import { applyBaibaokuPanelLocalState, initializeBaibaokuPanel } from './baibaokuPanel.js';
 import { initializeStUpdaterPanel } from './stUpdater.js';
 import { applyCharacterListAvatarLazyLoadOptimization, applyCharacterListOpenOptimization, applyCharacterSearchInputOptimization } from './characterList.js';
@@ -201,6 +201,22 @@ async function renderSettingsPanel() {
             settings.characterSearchInputOptimizationEnabled = Boolean($(this).prop('checked'));
             saveExtensionSettings();
             applyCharacterSearchInputOptimization();
+        });
+
+    $('#bai_bai_toolkit_static_assets_acceleration_enabled')
+        .prop('checked', settings.staticAssetsAccelerationEnabled !== false)
+        .on('input', async function () {
+            const checkbox = $(this);
+            checkbox.prop('disabled', true);
+            try {
+                await setBaibaokuStaticAssetsAccelerationEnabled(Boolean(checkbox.prop('checked')));
+            } catch (error) {
+                console.debug(`${LOG_PREFIX} Failed to save BaiBaoKu static assets acceleration config`, error);
+                checkbox.prop('checked', settings.staticAssetsAccelerationEnabled !== false);
+            } finally {
+                checkbox.prop('disabled', false);
+                applyBaibaokuPanelLocalState(container);
+            }
         });
 
     $('#bai_bai_toolkit_baibaoku_settings_acceleration_enabled')

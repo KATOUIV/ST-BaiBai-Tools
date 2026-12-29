@@ -15,7 +15,6 @@ import { createApp, watch, type App as VueApp } from 'vue';
 
 // 与独立版同名:二者由 floorManager 保证不会同时运行
 const HOST_ID = 'bby-app-host';
-const PRELOAD_STYLE_ID = 'bby-pen-css-preload';
 
 let started = false;
 let app: VueApp | null = null;
@@ -28,24 +27,15 @@ function getStylesheetUrl(): string {
 
 /**
  * 尽早预热 dist/index.css：
- * 1. 向 head 挂 preload 提示浏览器尽早拉取；
- * 2. 异步 fetch 缓存纯文本，首次打开挂载 Shadow DOM 时可直接同步塞 <style>，
- *    彻底省去 Shadow DOM 内 <link> 重新加载导致的无样式文字闪烁（FOUC）。
+ * 直接异步 fetch 缓存纯文本，首次打开挂载 Shadow DOM 时可直接同步塞 <style>，
+ * 彻底省去 Shadow DOM 内 <link> 重新加载导致的无样式文字闪烁（FOUC），
+ * 同时避免重复挂 <link rel="preload"> 造成浏览器二次请求同一份样式文件。
  */
 function preloadStylesheet(): Promise<string | null> {
   if (cachedCssText !== null) return Promise.resolve(cachedCssText);
   if (cssPrefetchPromise) return cssPrefetchPromise;
 
   const url = getStylesheetUrl();
-  if (document.head && !document.getElementById(PRELOAD_STYLE_ID)) {
-    const preload = document.createElement('link');
-    preload.id = PRELOAD_STYLE_ID;
-    preload.rel = 'preload';
-    preload.as = 'style';
-    preload.href = url;
-    document.head.appendChild(preload);
-  }
-
   cssPrefetchPromise = fetch(url)
     .then(response => (response.ok ? response.text() : null))
     .then(text => {
@@ -115,7 +105,6 @@ export function stopPen(): void {
   app?.unmount();
   app = null;
   document.getElementById(HOST_ID)?.remove();
-  document.getElementById(PRELOAD_STYLE_ID)?.remove();
 }
 
 export function openPenWindow(): void {

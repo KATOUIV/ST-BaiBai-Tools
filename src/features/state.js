@@ -23,6 +23,7 @@ const defaultSettings = {
     tokenizerBulkCountEnabled: true,
     chatKeyboardScanReductionEnabled: true,
     extensionManifestBundleEnabled: true,
+    staticAssetsAccelerationEnabled: true,
     presetAutoBackupEnabled: true,
     presetBackupAutoCleanupEnabled: true,
     presetBackupKeepCount: 200,
@@ -217,6 +218,7 @@ function saveExtensionSettings() {
     delete persistedSettings.recentChatListAccelerationEnabled;
     delete persistedSettings.progressiveChatLoadingEnabled;
     delete persistedSettings.extensionManifestBundleEnabled;
+    delete persistedSettings.staticAssetsAccelerationEnabled;
     Object.assign(extension_settings[SETTINGS_KEY], persistedSettings);
     delete extension_settings[SETTINGS_KEY].baibaokuSettingsAccelerationEnabled;
     delete extension_settings[SETTINGS_KEY].baibaokuLazyThemeLoadingEnabled;
@@ -224,6 +226,7 @@ function saveExtensionSettings() {
     delete extension_settings[SETTINGS_KEY].recentChatListAccelerationEnabled;
     delete extension_settings[SETTINGS_KEY].progressiveChatLoadingEnabled;
     delete extension_settings[SETTINGS_KEY].extensionManifestBundleEnabled;
+    delete extension_settings[SETTINGS_KEY].staticAssetsAccelerationEnabled;
     saveSettingsDebounced();
 }
 

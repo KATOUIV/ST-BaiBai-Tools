@@ -221,7 +221,16 @@ function patchFastChatSearchFetch() {
         return;
     }
 
-    async function baiBaiToolkitFetch(input, init) {
+    function baiBaiToolkitFetch(input, init) {
+        // Synchronous pass-through for non-search requests preserves caller stack
+        // traces for downstream fetch hooks (e.g. baibaoku early bridge).
+        if (!settings.fastChatListEnabled || !isChatSearchUrl(input)) {
+            return originalFetch.apply(this, arguments);
+        }
+        return handleFastChatSearchFetch(this, arguments, input, init);
+    }
+
+    async function handleFastChatSearchFetch(self, args, input, init) {
         const requestData = await getFastChatSearchRequestData(input, init);
 
         if (requestData) {
@@ -242,7 +251,7 @@ function patchFastChatSearchFetch() {
             }
         }
 
-        return originalFetch.apply(this, arguments);
+        return originalFetch.apply(self, args);
     }
 
     baiBaiToolkitFetch[FAST_CHAT_SEARCH_FETCH_KEY] = true;

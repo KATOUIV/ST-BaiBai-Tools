@@ -45,6 +45,8 @@ function applyBaibaokuPanelLocalState(container) {
         : '未注入';
     updateBaibaokuStatusText(bridgeStatus, bridgeLabel, Boolean(bridge?.installed));
 
+    container.find('#bai_bai_toolkit_static_assets_acceleration_enabled')
+        .prop('checked', settings.staticAssetsAccelerationEnabled !== false);
     container.find('#bai_bai_toolkit_baibaoku_settings_acceleration_enabled')
         .prop('checked', settings.baibaokuSettingsAccelerationEnabled !== false);
     container.find('#bai_bai_toolkit_baibaoku_lazy_theme_loading_enabled')
@@ -148,6 +150,7 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
     const serverStatus = container.find('#bai_bai_toolkit_baibaoku_server_status');
     const driverStatus = container.find('#bai_bai_toolkit_baibaoku_driver_status');
     const bridgeStatus = container.find('#bai_bai_toolkit_baibaoku_bridge_status');
+    const staticAssetsAccelerationToggle = container.find('#bai_bai_toolkit_static_assets_acceleration_enabled');
     const accelerationToggle = container.find('#bai_bai_toolkit_baibaoku_settings_acceleration_enabled');
     const lazyThemeLoadingToggle = container.find('#bai_bai_toolkit_baibaoku_lazy_theme_loading_enabled');
     const extensionManifestBundleToggle = container.find('#bai_bai_toolkit_extension_manifest_bundle_enabled');
@@ -161,6 +164,14 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
     updateBaibaokuStatusText(bridgeStatus, bridge?.installed
         ? `已注入${bridge.version ? ` v${bridge.version}` : ''}`
         : '未注入', Boolean(bridge?.installed));
+
+    const bridgeStaticAssetsAccelerationEnabled = typeof bridge?.isStaticAssetsAccelerationEnabled === 'function'
+        ? bridge.isStaticAssetsAccelerationEnabled()
+        : null;
+    if (typeof bridgeStaticAssetsAccelerationEnabled === 'boolean') {
+        settings.staticAssetsAccelerationEnabled = bridgeStaticAssetsAccelerationEnabled;
+        staticAssetsAccelerationToggle.prop('checked', bridgeStaticAssetsAccelerationEnabled);
+    }
 
     const bridgeEnabled = typeof bridge?.isSettingsAccelerationEnabled === 'function'
         ? bridge.isSettingsAccelerationEnabled()
@@ -222,8 +233,11 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
     updateBaibaokuStatusText(serverStatus, '检测中', null);
     updateBaibaokuStatusText(driverStatus, '检测中', null);
 
+    let statusRequestPromise = null;
     try {
-        const status = await fetchBaibaokuStatus();
+        statusRequestPromise = fetchBaibaokuStatus({ force });
+        panelState.pending = statusRequestPromise;
+        const status = await statusRequestPromise;
         markSaveGenerateBackendAvailable(globalThis[SAVE_GENERATE_FETCH_KEY], true, status);
         const driver = status?.driver;
         panelState.cache = {
@@ -243,6 +257,7 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
         try {
             const config = await fetchBaibaokuFastConfig();
             const settingsEnabled = config.settingsAccelerationEnabled !== false;
+            const staticAssetsAccelerationEnabled = config.staticAssetsAccelerationEnabled !== false;
             const lazyThemeLoadingEnabled = settingsEnabled && config.lazyThemeLoadingEnabled !== false;
             const extensionManifestBundleEnabled = config.extensionManifestBundleEnabled !== false;
             const characterListEnabled = config.characterListAccelerationEnabled !== false;
@@ -256,6 +271,7 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
                 offline: false,
                 updatedAt: Date.now(),
             };
+            settings.staticAssetsAccelerationEnabled = staticAssetsAccelerationEnabled;
             settings.baibaokuSettingsAccelerationEnabled = settingsEnabled;
             settings.baibaokuLazyThemeLoadingEnabled = lazyThemeLoadingEnabled;
             settings.extensionManifestBundleEnabled = extensionManifestBundleEnabled;
@@ -264,6 +280,7 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
             settings.progressiveChatLoadingEnabled = progressiveChatLoadingEnabled;
             settings.tokenizerBulkCountEnabled = tokenizerBulkCountEnabled;
             settings.chatKeyboardScanReductionEnabled = chatKeyboardScanReductionEnabled;
+            staticAssetsAccelerationToggle.prop('checked', staticAssetsAccelerationEnabled);
             accelerationToggle.prop('checked', settingsEnabled);
             lazyThemeLoadingToggle.prop('checked', lazyThemeLoadingEnabled);
             extensionManifestBundleToggle.prop('checked', extensionManifestBundleEnabled);
@@ -273,6 +290,11 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
             tokenizerBulkCountToggle.prop('checked', tokenizerBulkCountEnabled);
             chatKeyboardScanReductionToggle.prop('checked', chatKeyboardScanReductionEnabled);
             applyFastChatGetOptimization();
+            if (typeof bridge?.setStaticAssetsAccelerationEnabled === 'function') {
+                bridge.setStaticAssetsAccelerationEnabled(staticAssetsAccelerationEnabled);
+            } else if (bridge) {
+                bridge.staticAssetsAccelerationEnabled = staticAssetsAccelerationEnabled;
+            }
             if (typeof bridge?.setSettingsAccelerationEnabled === 'function') {
                 bridge.setSettingsAccelerationEnabled(settingsEnabled);
             } else if (bridge) {
@@ -319,6 +341,10 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
         updateBaibaokuStatusText(serverStatus, '未安装', false);
         updateBaibaokuStatusText(driverStatus, '未知', false);
         applyPresetAutoBackupToggleAvailability(container, null);
+    } finally {
+        if (panelState.pending === statusRequestPromise) {
+            panelState.pending = null;
+        }
     }
     if (!refreshed) {
         panelState.cache = {
@@ -330,25 +356,46 @@ async function refreshBaibaokuPanelStatus(container, { force = false } = {}) {
     }
 }
 
-async function fetchBaibaokuStatus() {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), BAIBAOKU_STATUS_TIMEOUT_MS);
+async function fetchBaibaokuStatus({ force = false } = {}) {
+    const panelState = getBaibaokuPanelState();
+    const cached = panelState.cache;
+    if (!force && cached?.status && Date.now() - Number(cached.updatedAt || 0) < BAIBAOKU_PANEL_STATUS_CACHE_MS) {
+        return cached.status;
+    }
 
-    try {
-        const response = await fetch(BAIBAOKU_STATUS_URL, {
-            method: 'GET',
-            cache: 'no-store',
-            signal: controller.signal,
-        });
-        const payload = await response.json().catch(() => null);
+    if (!force && panelState.statusFetchPending) {
+        return panelState.statusFetchPending;
+    }
 
-        if (!response.ok || payload?.ok !== true) {
-            throw new Error(payload?.error?.message || `HTTP ${response.status}`);
+    const requestPromise = (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), BAIBAOKU_STATUS_TIMEOUT_MS);
+
+        try {
+            const response = await fetch(BAIBAOKU_STATUS_URL, {
+                method: 'GET',
+                cache: 'no-store',
+                signal: controller.signal,
+            });
+            const payload = await response.json().catch(() => null);
+
+            if (!response.ok || payload?.ok !== true) {
+                throw new Error(payload?.error?.message || `HTTP ${response.status}`);
+            }
+
+            return payload.data;
+        } finally {
+            clearTimeout(timer);
         }
+    })();
 
-        return payload.data;
+    panelState.statusFetchPending = requestPromise;
+    try {
+        return await requestPromise;
     } finally {
-        clearTimeout(timer);
+        if (panelState.statusFetchPending === requestPromise) {
+            panelState.statusFetchPending = null;
+        }
     }
 }
 

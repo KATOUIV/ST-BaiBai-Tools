@@ -201,8 +201,7 @@ async function setBaibaokuRecentChatListAccelerationEnabled(enabled) {
     }
 }
 
-async function setBaibaokuProgressiveChatLoadingEnabled(enabled) {
-    const previous = settings.progressiveChatLoadingEnabled === true;
+async function setBaibaokuProgressiveChatLoadingEnabled() {
     settings.progressiveChatLoadingEnabled = false;
     applyFastChatGetOptimization();
 
@@ -317,6 +316,39 @@ async function setBaibaokuExtensionManifestBundleEnabled(enabled) {
     }
 }
 
+async function setBaibaokuStaticAssetsAccelerationEnabled(enabled) {
+    const next = Boolean(enabled);
+    const previous = settings.staticAssetsAccelerationEnabled !== false;
+    settings.staticAssetsAccelerationEnabled = next;
+
+    const bridge = getBaibaokuEarlyBridge();
+    if (typeof bridge?.setStaticAssetsAccelerationEnabled === 'function') {
+        bridge.setStaticAssetsAccelerationEnabled(next);
+    } else if (bridge) {
+        bridge.staticAssetsAccelerationEnabled = next;
+    }
+
+    try {
+        const saved = await saveBaibaokuFastConfig({ staticAssetsAccelerationEnabled: next });
+        const savedEnabled = saved.staticAssetsAccelerationEnabled !== false;
+        settings.staticAssetsAccelerationEnabled = savedEnabled;
+        if (typeof bridge?.setStaticAssetsAccelerationEnabled === 'function') {
+            bridge.setStaticAssetsAccelerationEnabled(savedEnabled);
+        } else if (bridge) {
+            bridge.staticAssetsAccelerationEnabled = savedEnabled;
+        }
+        return saved;
+    } catch (error) {
+        settings.staticAssetsAccelerationEnabled = previous;
+        if (typeof bridge?.setStaticAssetsAccelerationEnabled === 'function') {
+            bridge.setStaticAssetsAccelerationEnabled(previous);
+        } else if (bridge) {
+            bridge.staticAssetsAccelerationEnabled = previous;
+        }
+        throw error;
+    }
+}
+
 export {
     setBaibaokuCharacterListAccelerationEnabled,
     setBaibaokuChatKeyboardScanReductionEnabled,
@@ -325,5 +357,6 @@ export {
     setBaibaokuProgressiveChatLoadingEnabled,
     setBaibaokuRecentChatListAccelerationEnabled,
     setBaibaokuSettingsAccelerationEnabled,
+    setBaibaokuStaticAssetsAccelerationEnabled,
     setBaibaokuTokenizerBulkCountEnabled,
 };
